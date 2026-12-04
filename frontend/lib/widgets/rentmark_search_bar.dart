@@ -12,6 +12,7 @@ class RentMarkSearchBar extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onFilterTap;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
   final FocusNode? focusNode;
   final bool autofocus;
 
@@ -23,6 +24,7 @@ class RentMarkSearchBar extends StatelessWidget {
     this.onTap,
     this.onFilterTap,
     this.onChanged,
+    this.onSubmitted,
     this.focusNode,
     this.autofocus = false,
   });
@@ -43,6 +45,8 @@ class RentMarkSearchBar extends StatelessWidget {
               readOnly: readOnly,
               onTap: onTap,
               onChanged: onChanged,
+              onSubmitted: onSubmitted,
+              textInputAction: TextInputAction.search,
               focusNode: focusNode,
               autofocus: autofocus,
               style: const TextStyle(

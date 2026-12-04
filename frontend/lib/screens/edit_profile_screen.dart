@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../state/auth_state.dart';
+import '../services/auth_api_service.dart';
 import '../theme/app_theme.dart';
 
 class EditProfileScreen extends StatefulWidget {
@@ -17,6 +18,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final TextEditingController _community;
   late final TextEditingController _phone;
   late final TextEditingController _bio;
+  bool _saving = false;
+  String? _error;
 
   @override
   void initState() {
@@ -27,7 +30,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _phone = TextEditingController(text: user.phone);
     _bio = TextEditingController(text: user.bio);
   }
-  
+
   @override
   void dispose() {
     _name.dispose();
@@ -37,15 +40,33 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
-    context.read<AuthState>().updateProfile(
-      name: _name.text,
-      community: _community.text,
-      phone: _phone.text,
-      bio: _bio.text,
-    );
-    Navigator.pop(context);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await context.read<AuthState>().updateProfile(
+        name: _name.text,
+        community: _community.text,
+        phone: _phone.text,
+        bio: _bio.text,
+      );
+      if (mounted) {
+        Navigator.pop(context);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = error is ApiException
+              ? error.message
+              : 'Profile could not be saved.';
+        });
+      }
+    }
   }
 
   @override
@@ -101,8 +122,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
+            if (_error != null) ...[
+              Text(_error!, style: const TextStyle(color: AppColors.error)),
+              const SizedBox(height: AppSpacing.sm),
+            ],
             FilledButton.icon(
-              onPressed: _save,
+              onPressed: _saving ? null : _save,
               icon: const Icon(Icons.save_outlined),
               label: const Text('SAVE PROFILE'),
             ),

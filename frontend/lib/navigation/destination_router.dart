@@ -9,8 +9,8 @@ import '../screens/admin_dashboard_screen.dart';
 ///
 /// Renter lands on [RenterShell] (Phase 2+), Owner lands on
 /// [OwnerShell], and Admin lands on the Phase 10 dashboard.
-Widget destinationForRole(MockUser user) {
-  switch (user.role) {
+Widget destinationForRole(MockUser user, {UserRole? mode}) {
+  switch (user.role == UserRole.admin ? UserRole.admin : mode ?? user.role) {
     case UserRole.renter:
       return RenterShell(
         userName: user.name,

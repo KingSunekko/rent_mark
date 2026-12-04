@@ -22,16 +22,18 @@ class ReviewCard extends StatelessWidget {
       children: [
         Row(
           children: [
-            CircleAvatar(
-              backgroundColor: AppColors.primarySoft,
-              child: Text(
-                review.renterName.isEmpty
-                    ? '?'
-                    : review.renterName[0].toUpperCase(),
-                style: const TextStyle(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.w700,
-                ),
+            ClipOval(
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: review.renterAvatarUrl?.isNotEmpty == true
+                    ? Image.network(
+                        review.renterAvatarUrl!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            _ReviewerInitial(name: review.renterName),
+                      )
+                    : _ReviewerInitial(name: review.renterName),
               ),
             ),
             const SizedBox(width: 12),
@@ -71,6 +73,24 @@ class ReviewCard extends StatelessWidget {
           Text(review.comment),
         ],
       ],
+    ),
+  );
+}
+
+class _ReviewerInitial extends StatelessWidget {
+  final String name;
+
+  const _ReviewerInitial({required this.name});
+
+  @override
+  Widget build(BuildContext context) => CircleAvatar(
+    backgroundColor: AppColors.primarySoft,
+    child: Text(
+      name.isEmpty ? '?' : name[0].toUpperCase(),
+      style: const TextStyle(
+        color: AppColors.primary,
+        fontWeight: FontWeight.w700,
+      ),
     ),
   );
 }

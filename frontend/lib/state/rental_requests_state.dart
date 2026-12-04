@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/rental_request.dart';
+import '../models/user_role.dart';
 import '../services/rental_request_api_service.dart';
+import '../services/auth_api_service.dart';
 
 /// Shared local request state used by both renter and owner flows.
 /// Seeded demo requests remain available alongside newly submitted requests;
@@ -11,6 +13,7 @@ class RentalRequestsState extends ChangeNotifier {
   final List<RentalRequest> _requests = [];
   String? _accessToken;
   String? _accountId;
+  UserRole? _mode;
   int _sessionVersion = 0;
   bool _isLoading = false;
   String? _error;
@@ -25,15 +28,26 @@ class RentalRequestsState extends ChangeNotifier {
   String? get error => _error;
 
   /// Switches between the local demo data and the authenticated backend data.
-  void configureSession(String? accessToken, String? accountId) {
-    if (_accessToken == accessToken && _accountId == accountId) return;
+  void configureSession(
+    String? accessToken,
+    String? accountId, [
+    UserRole? mode,
+  ]) {
+    if (_accessToken == accessToken &&
+        _accountId == accountId &&
+        _mode == mode) {
+      return;
+    }
+    final sameLocalAccount =
+        accessToken == null && _accessToken == null && _accountId == accountId;
     _accessToken = accessToken;
     _accountId = accountId;
+    _mode = mode;
     final version = ++_sessionVersion;
     _isLoading = accessToken != null;
     _error = null;
 
-    _requests.clear();
+    if (!sameLocalAccount) _requests.clear();
     _notifyIfActive();
 
     if (accessToken != null) _loadRemoteRequests(accessToken, version);
@@ -41,7 +55,7 @@ class RentalRequestsState extends ChangeNotifier {
 
   Future<void> _loadRemoteRequests(String token, int version) async {
     try {
-      final loaded = await _api.list(token);
+      final loaded = await _api.list(token, mode: _mode);
       if (version != _sessionVersion || token != _accessToken) return;
       _requests
         ..clear()
@@ -86,11 +100,12 @@ class RentalRequestsState extends ChangeNotifier {
   ) async {
     final token = _accessToken;
     if (token == null) {
-      return submit(build: (_) => draft);
+      throw const ApiException('Please log in to request a rental.', 401);
     }
 
+    final version = _sessionVersion;
     final created = await _api.create(token, draft, submissionId);
-    if (token != _accessToken) return created;
+    if (token != _accessToken || version != _sessionVersion) return created;
     final existing = _requests.indexWhere(
       (request) => request.id == created.id,
     );
@@ -177,13 +192,14 @@ class RentalRequestsState extends ChangeNotifier {
   }) async {
     final token = _accessToken;
     if (token == null) return;
+    final version = _sessionVersion;
     final updated = await _api.transition(
       token,
       request.id,
       status,
       rejectionReason: rejectionReason,
     );
-    if (token != _accessToken) return;
+    if (token != _accessToken || version != _sessionVersion) return;
     request.status = updated.status;
     request.rejectionReason = updated.rejectionReason;
     request.approvedAt = updated.approvedAt;

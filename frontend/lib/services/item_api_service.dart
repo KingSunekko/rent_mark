@@ -5,6 +5,7 @@ import 'dart:io';
 import '../models/owner_listing.dart';
 import 'api_config.dart';
 import 'auth_api_service.dart';
+import 'session_access.dart';
 
 class ItemApiService {
   static const _timeout = Duration(seconds: 30);
@@ -86,6 +87,7 @@ class ItemApiService {
   }
 
   Future<UploadedItemImage> uploadImage(String token, String filePath) async {
+    token = await SessionAccess.token(token);
     final file = File(filePath);
     final bytes = await file.readAsBytes();
     final imageType = detectSupportedImageType(bytes);
@@ -150,6 +152,26 @@ class ItemApiService {
     String token, {
     Map<String, Object>? body,
   }) async {
+    final sessionToken = await SessionAccess.token(token);
+    try {
+      return await _sendJson(method, path, sessionToken, body: body);
+    } on ApiException catch (error) {
+      if (error.statusCode != 401) rethrow;
+      final renewed = await SessionAccess.token(
+        sessionToken,
+        forceRefresh: true,
+      );
+      if (renewed == sessionToken) rethrow;
+      return _sendJson(method, path, renewed, body: body);
+    }
+  }
+
+  Future<dynamic> _sendJson(
+    String method,
+    String path,
+    String token, {
+    Map<String, Object>? body,
+  }) async {
     final client = HttpClient()..connectionTimeout = _timeout;
     try {
       final request = await client
@@ -166,7 +188,12 @@ class ItemApiService {
           .bind(response)
           .join()
           .timeout(_timeout);
-      final decoded = responseBody.isEmpty ? null : jsonDecode(responseBody);
+      dynamic decoded;
+      try {
+        decoded = responseBody.isEmpty ? null : jsonDecode(responseBody);
+      } on FormatException {
+        if (response.statusCode < 400) rethrow;
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw ApiException(_detail(decoded), response.statusCode);
       }
@@ -177,6 +204,8 @@ class ItemApiService {
       throw const ApiException('The RentMark server took too long to respond.');
     } on SocketException {
       throw const ApiException('Cannot reach the RentMark server.');
+    } on HttpException {
+      throw const ApiException('The RentMark server closed the connection.');
     } on FormatException {
       throw const ApiException(
         'The RentMark server returned an invalid response.',

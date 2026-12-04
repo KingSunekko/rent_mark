@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../models/rental_request.dart';
 import '../models/rental_review.dart';
 import '../services/review_api_service.dart';
+import '../services/auth_api_service.dart';
 
 class ReviewsState extends ChangeNotifier {
   final ReviewApiService _api;
@@ -56,6 +57,13 @@ class ReviewsState extends ChangeNotifier {
 
   List<RentalReview> forItem(String itemId) =>
       _reviews.where((review) => review.itemId == itemId).toList();
+
+  double averageForItem(String itemId) {
+    final matches = forItem(itemId);
+    if (matches.isEmpty) return 0;
+    return matches.fold<int>(0, (sum, review) => sum + review.rating) /
+        matches.length;
+  }
 
   double averageForOwner(String ownerName) {
     final matches = forOwner(ownerName);
@@ -115,19 +123,8 @@ class ReviewsState extends ChangeNotifier {
     }
 
     final token = _accessToken;
-    final review = token == null
-        ? RentalReview(
-            id: 'REV-${(_reviews.length + 1).toString().padLeft(3, '0')}',
-            rentalId: request.id,
-            itemId: request.item.id,
-            itemName: request.item.name,
-            renterName: request.renterName,
-            ownerName: request.item.ownerName,
-            rating: rating.clamp(1, 5),
-            comment: comment.trim(),
-            createdAt: DateTime.now(),
-          )
-        : await _api.create(
+    if (token == null) throw const ApiException('Please log in to submit a review.', 401);
+    final review = await _api.create(
             token,
             rentalRequestId: request.id,
             rating: rating,

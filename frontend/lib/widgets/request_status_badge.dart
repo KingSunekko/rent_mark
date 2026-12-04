@@ -54,12 +54,14 @@ class RequestStatusBadge extends StatelessWidget {
         children: [
           Icon(Icons.circle, size: 8, color: _dotColor),
           const SizedBox(width: 6),
-          Text(
-            status.label,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
+          Flexible(
+            child: Text(
+              status.label,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
         ],

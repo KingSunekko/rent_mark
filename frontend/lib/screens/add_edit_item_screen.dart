@@ -27,6 +27,10 @@ class _AddEditItemScreenState extends State<AddEditItemScreen> {
   late final TextEditingController _price;
   late final TextEditingController _description;
   late final TextEditingController _discount;
+  late final TextEditingController _city;
+  late final TextEditingController _barangay;
+  late final TextEditingController _meetingPoint;
+  late final TextEditingController _pickupInstructions;
   bool _discountEnabled = false;
   final ImagePicker _imagePicker = ImagePicker();
   static const int _maxPhotos = 5;
@@ -47,6 +51,12 @@ class _AddEditItemScreenState extends State<AddEditItemScreen> {
     _name = TextEditingController(text: item?.name ?? '');
     _price = TextEditingController(text: item?.pricePerDay.toString() ?? '');
     _description = TextEditingController(text: item?.description ?? '');
+    _city = TextEditingController(text: item?.city ?? '');
+    _barangay = TextEditingController(text: item?.barangay ?? '');
+    _meetingPoint = TextEditingController(text: item?.meetingPoint ?? '');
+    _pickupInstructions = TextEditingController(
+      text: item?.pickupInstructions ?? '',
+    );
     _discountEnabled = (item?.discountPercent ?? 0) > 0;
     _discount = TextEditingController(
       text: (item?.discountPercent ?? 0).toString(),
@@ -70,6 +80,10 @@ class _AddEditItemScreenState extends State<AddEditItemScreen> {
     _price.dispose();
     _description.dispose();
     _discount.dispose();
+    _city.dispose();
+    _barangay.dispose();
+    _meetingPoint.dispose();
+    _pickupInstructions.dispose();
     super.dispose();
   }
 
@@ -86,6 +100,23 @@ class _AddEditItemScreenState extends State<AddEditItemScreen> {
       borderRadius: BorderRadius.circular(AppRadius.md),
       borderSide: const BorderSide(color: AppColors.border),
     ),
+  );
+
+  Widget _locationField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required int maxLength,
+    int maxLines = 1,
+  }) => TextFormField(
+    controller: controller,
+    decoration: _decoration(label, hint: hint).copyWith(errorMaxLines: 2),
+    textCapitalization: TextCapitalization.sentences,
+    maxLength: maxLength,
+    maxLines: maxLines,
+    validator: (value) => (value?.trim().runes.length ?? 0) > maxLength
+        ? 'Use $maxLength characters or fewer.'
+        : null,
   );
 
   Future<void> _pickPhotos() async {
@@ -128,6 +159,7 @@ class _AddEditItemScreenState extends State<AddEditItemScreen> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
     setState(() {
       _saving = true;
@@ -149,6 +181,10 @@ class _AddEditItemScreenState extends State<AddEditItemScreen> {
       galleryUrls: List.of(_imagePaths),
       storagePaths: List.of(_storagePaths),
       community: widget.community,
+      city: _city.text.trim(),
+      barangay: _barangay.text.trim(),
+      meetingPoint: _meetingPoint.text.trim(),
+      pickupInstructions: _pickupInstructions.text.trim(),
       ownerId: auth.currentUser?.id ?? 'user-owner-001',
       ownerName: auth.currentUser?.name ?? 'Sample Owner',
       moderationStatus:
@@ -199,6 +235,7 @@ class _AddEditItemScreenState extends State<AddEditItemScreen> {
               ),
               const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<ItemCategory>(
+                isExpanded: true,
                 initialValue: _category,
                 decoration: _decoration('Category'),
                 items: categories
@@ -269,6 +306,7 @@ class _AddEditItemScreenState extends State<AddEditItemScreen> {
               ],
               const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _condition,
                 decoration: _decoration('Condition'),
                 items: const ['Excellent', 'Good', 'Fair']
@@ -278,6 +316,7 @@ class _AddEditItemScreenState extends State<AddEditItemScreen> {
               ),
               const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<AvailabilityStatus>(
+                isExpanded: true,
                 initialValue: _availability,
                 decoration: _decoration('Availability'),
                 items:
@@ -292,6 +331,46 @@ class _AddEditItemScreenState extends State<AddEditItemScreen> {
                         .toList(),
                 onChanged: (v) =>
                     setState(() => _availability = v ?? _availability),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Location & pickup (optional)',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'Add the item\'s area and a public pickup spot. '
+                'These details will appear on your listing.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              _locationField(
+                controller: _city,
+                label: 'City / Municipality',
+                hint: 'e.g. Davao City',
+                maxLength: 120,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              _locationField(
+                controller: _barangay,
+                label: 'Barangay',
+                hint: 'e.g. Matina',
+                maxLength: 120,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              _locationField(
+                controller: _meetingPoint,
+                label: 'Public meeting point',
+                hint: 'e.g. Barangay hall entrance',
+                maxLength: 200,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              _locationField(
+                controller: _pickupInstructions,
+                label: 'Pickup instructions',
+                hint: 'e.g. Meet beside the main entrance.',
+                maxLength: 1000,
+                maxLines: 3,
               ),
               const SizedBox(height: AppSpacing.md),
               _PhotoUploadField(

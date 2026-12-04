@@ -14,6 +14,27 @@ Phase 11I protects persistent administration, moderation, and reporting; see
 Phase 11J removes runtime mock records and completes Flutter integration; see
 [PHASE_11J.md](PHASE_11J.md).
 
+## Profile photo persistence
+
+Apply `supabase/migrations/202609240013_create_profile_images.sql` once in the
+Supabase SQL Editor after the earlier migrations. It creates a public-read
+`profile-images` bucket limited to 2 MiB JPEG, PNG, and WebP images. FastAPI
+uploads/removes images with its server-only service-role key; clients cannot
+choose a Storage path or set `avatar_url` through `PATCH /auth/me`.
+
+`PUT /api/v1/auth/me/avatar` accepts an authenticated multipart field named
+`image`; `DELETE /api/v1/auth/me/avatar` removes the authenticated user's
+photo. Both return the updated profile. Flutter uploads a photo selected during
+registration after account creation, and My Profile saves changes through these
+endpoints. On the next login, the returned `avatar_url` displays the saved photo.
+Run Flutter with `API_BASE_URL` pointing to the reachable FastAPI server.
+
+If registration succeeds but the photo upload fails, the account still exists.
+Log in and retry from My Profile; do not register the same email again. Existing
+profile photos are preserved until a replacement upload and database update
+succeed. Automated tests mock Supabase Storage; verify upload, restart/login,
+replacement, and removal on a connected device.
+
 ## Setup and run
 
 Requirements: Python 3.14 and `uv`.
@@ -320,3 +341,17 @@ there is no scheduled orphan sweeper. Reference checks and Storage deletion are
 separate operations, not a transaction; concurrent attachment of the same path
 during deletion is not guaranteed safe. Offset pagination is not a snapshot of
 a catalog that is changing while pages load.
+
+## Unified public accounts (2026-10-02)
+
+Renter and owner profile roles both provide public renting and listing capabilities. The role remains a compatibility default and admin distinction; switching mode never updates it. Listing management remains scoped to the authenticated listing owner. Request mutations and reviews use database participant IDs, public eligibility, and suspension checks.
+
+`GET /api/v1/rental-requests?mode=renter|owner` filters by the selected transaction participation. Omit mode to preserve the profile-role default. Request detail accepts either participant, independently of mode. Registration accepts the legacy role field and defaults to renter when omitted; admin cannot be registered publicly.
+
+Deploy in this order: apply `supabase/migrations/202610020014_unified_public_accounts.sql` after existing migrations, deploy backend, then deploy frontend. No profile IDs, profile roles, listings, rentals, or reviews are rewritten. The functions remain server-only; existing row-level security and transaction protections remain in place.
+
+To roll back, restore the previous frontend and backend, then run `supabase/rollbacks/202610020014_unified_public_accounts.sql`. The rollback records the workspace's prior effective function definitions (including existing return-tracking corrections), restores exclusive profile-role checks, and does not delete accounts or transactions created after deployment. Public accounts that operated in their opposite legacy role keep their data, but exclusive-role clients/functions may no longer offer those operations until unified code is restored. Run rollback as a privileged database operator; do not place the rollback file in the forward migration directory.
+
+Backend tests mock database RPC responses and check API scoping and migration guard text. They do not prove PostgreSQL execution or live transaction behavior. Validate the migration and rollback against a disposable database before production deployment; device and deployed-backend validation are separate checks.
+
+Notification responses expose a derived `audience` without adding or rewriting a database column: rental creation and return requests target owner mode, other rental status events target renter mode, and reviews target owner mode. The existing trigger `dedupe_key` determines the audience and stays absent from response payloads. System notifications return `audience: null` and appear in both public modes. Notification IDs and account-owned read/deleted state remain unchanged across switches; list, individual update, and bulk read responses use the same audience mapping.

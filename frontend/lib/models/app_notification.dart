@@ -34,7 +34,9 @@ class AppNotification {
     UserRole audience,
   ) => AppNotification(
     id: json['id'].toString(),
-    audience: audience,
+    audience: json['audience'] == null
+        ? audience
+        : UserRole.values.byName(json['audience'] as String),
     title: json['title'].toString(),
     message: json['message'].toString(),
     kind: json['kind'] == 'return_update'

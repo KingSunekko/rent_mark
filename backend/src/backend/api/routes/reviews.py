@@ -23,7 +23,7 @@ _ERRORS = {
 
 @router.post("", response_model=ReviewResponse, status_code=201)
 def create_review(payload: ReviewCreate, user: CurrentUser):
-    if user.role != "renter":
+    if user.role not in {"renter", "owner"}:
         raise HTTPException(403, "Renter access required")
     params = {
         "p_renter_id": user.id,
@@ -35,7 +35,7 @@ def create_review(payload: ReviewCreate, user: CurrentUser):
         rows = get_supabase_client().rpc("create_rental_review", params).execute().data or []
         if not rows:
             raise HTTPException(502, "Review could not be saved")
-        return ReviewResponse.model_validate(rows[0])
+        return ReviewResponse.model_validate({**rows[0], "renter_avatar_url": user.avatar_url})
     except HTTPException:
         raise
     except APIError as exc:
@@ -60,12 +60,14 @@ def list_reviews(
     if owner_id is not None and renter_id is not None:
         raise HTTPException(422, "Choose only one review filter")
     try:
-        query = get_supabase_client().table("reviews").select("*")
+        query = get_supabase_client().table("reviews").select(
+            "*,renter:profiles!reviews_renter_id_fkey(avatar_url)"
+        )
         if owner_id is not None:
             query = query.eq("owner_id", str(owner_id))
         elif renter_id is not None:
             query = query.eq("renter_id", str(renter_id))
-        return (
+        rows = (
             query.order("created_at", desc=True)
             .order("id")
             .range(offset, offset + limit - 1)
@@ -73,5 +75,12 @@ def list_reviews(
             .data
             or []
         )
+        return [
+            ReviewResponse.model_validate({
+                **row,
+                "renter_avatar_url": (row.get("renter") or {}).get("avatar_url"),
+            })
+            for row in rows
+        ]
     except Exception as exc:
         raise HTTPException(502, "Reviews could not be loaded") from exc

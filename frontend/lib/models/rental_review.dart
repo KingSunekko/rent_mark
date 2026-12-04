@@ -4,6 +4,7 @@ class RentalReview {
   final String itemId;
   final String itemName;
   final String renterName;
+  final String? renterAvatarUrl;
   final String ownerName;
   final int rating;
   final String comment;
@@ -18,6 +19,7 @@ class RentalReview {
     required this.itemId,
     required this.itemName,
     required this.renterName,
+    this.renterAvatarUrl,
     required this.ownerName,
     required this.rating,
     required this.comment,
@@ -33,6 +35,7 @@ class RentalReview {
     itemId: json['item_id'].toString(),
     itemName: json['item_name'].toString(),
     renterName: json['renter_name'].toString(),
+    renterAvatarUrl: json['renter_avatar_url'] as String?,
     ownerName: json['owner_name'].toString(),
     rating: json['rating'] as int,
     comment: json['comment'] as String? ?? '',

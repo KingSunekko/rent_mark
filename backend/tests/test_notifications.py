@@ -93,3 +93,45 @@ def test_bulk_read_is_scoped(monkeypatch):
 def test_update_validation(body):
     app.dependency_overrides[get_current_user] = user
     assert client.patch(f"/api/v1/notifications/{uuid4()}", json=body).status_code == 422
+
+@pytest.mark.parametrize("role", ["renter", "owner"])
+@pytest.mark.parametrize("kind,event,audience", [
+    ("request", "created", "owner"),
+    ("return_update", "return_requested", "owner"),
+    ("status", "approved", "renter"),
+    ("status", "rejected", "renter"),
+    ("status", "active", "renter"),
+    ("return_update", "completed", "renter"),
+    ("review", "review", "owner"),
+    ("system", "system", None),
+])
+def test_notification_audience_follows_event_and_preserves_account_state(monkeypatch, role, kind, event, audience):
+    profile = user().model_copy(update={"role": role})
+    app.dependency_overrides[get_current_user] = lambda: profile
+    saved = {**row(), "kind": kind, "dedupe_key": f"rental:{uuid4()}:{event}"}
+    if kind in {"review", "system"}:
+        saved["dedupe_key"] = f"{kind}:{uuid4()}"
+    service = MagicMock()
+    query = service.table.return_value
+    query.select.return_value.eq.return_value.eq.return_value.order.return_value.order.return_value.range.return_value.execute.return_value.data = [saved]
+    query.update.return_value.eq.return_value.eq.return_value.execute.return_value.data = [{**saved, "is_read": True}]
+    query.update.return_value.eq.return_value.in_.return_value.execute.return_value.data = [{**saved, "is_read": True}]
+    monkeypatch.setattr(routes, "get_supabase_client", lambda: service)
+    response = client.get("/api/v1/notifications")
+    assert response.status_code == 200
+    notification = response.json()[0]
+    assert notification["audience"] == audience
+    assert notification["id"] == saved["id"]
+    assert notification["user_id"] == USER
+    assert notification["is_read"] is False
+    assert "dedupe_key" not in notification
+    response = client.patch(f"/api/v1/notifications/{saved['id']}", json={"is_read": True})
+    assert response.status_code == 200
+    assert response.json()["audience"] == audience
+    assert response.json()["id"] == saved["id"]
+    assert response.json()["is_read"] is True
+    assert "dedupe_key" not in response.json()
+    response = client.patch("/api/v1/notifications", json={"notification_ids": [saved["id"]], "is_read": True})
+    assert response.status_code == 200
+    assert response.json()[0]["audience"] == audience
+    assert response.json()[0]["is_read"] is True

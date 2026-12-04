@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/rentmark_brand_artwork.dart';
 import 'welcome_screen.dart';
+import '../state/auth_state.dart';
+import '../navigation/destination_router.dart';
 
 /// RentMark's entry point. Establishes the brand, then fades/scales into
 /// the Welcome screen after a short delay.
@@ -21,6 +24,7 @@ class _SplashScreenState extends State<SplashScreen>
   late final Animation<double> _fade;
   late final Animation<double> _scale;
   Timer? _navigationTimer;
+  String? _restoreError;
 
   @override
   void initState() {
@@ -36,18 +40,31 @@ class _SplashScreenState extends State<SplashScreen>
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
     _controller.forward();
 
-    _navigationTimer = Timer(const Duration(milliseconds: 1900), () {
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 450),
-          pageBuilder: (_, animation, _) => const WelcomeScreen(),
-          transitionsBuilder: (_, animation, _, child) {
-            return FadeTransition(opacity: animation, child: child);
-          },
-        ),
-      );
-    });
+    _navigationTimer = Timer(const Duration(milliseconds: 1900), _restore);
+  }
+
+  Future<void> _restore() async {
+    if (!mounted) return;
+    setState(() => _restoreError = null);
+    final auth = context.read<AuthState>();
+    await auth.restoreSession();
+    if (!mounted || auth.sessionExpired) return;
+    if (auth.restoreError != null) {
+      setState(() => _restoreError = auth.restoreError);
+      return;
+    }
+    final user = auth.currentUser;
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 450),
+        pageBuilder: (_, animation, _) => user == null
+            ? const WelcomeScreen()
+            : destinationForRole(user, mode: auth.activeMode),
+        transitionsBuilder: (_, animation, _, child) {
+          return FadeTransition(opacity: animation, child: child);
+        },
+      ),
+    );
   }
 
   @override
@@ -102,6 +119,22 @@ class _SplashScreenState extends State<SplashScreen>
                         color: AppColors.textSecondary,
                       ),
                     ),
+                    if (_restoreError != null) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      Text(_restoreError!, textAlign: TextAlign.center),
+                      TextButton(
+                        onPressed: _restore,
+                        child: const Text('RETRY'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pushReplacement(
+                          MaterialPageRoute(
+                            builder: (_) => const WelcomeScreen(),
+                          ),
+                        ),
+                        child: const Text('GO TO LOG IN'),
+                      ),
+                    ],
                   ],
                 ),
               ),

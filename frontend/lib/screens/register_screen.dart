@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../theme/app_theme.dart';
 import '../state/auth_state.dart';
+import '../models/user_role.dart';
 import '../widgets/screen_header.dart';
 import '../widgets/custom_text_field.dart';
 import '../widgets/password_field.dart';
@@ -39,6 +40,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String? _confirmPasswordError;
   String? _communityError;
   bool _isSubmitting = false;
+  String? _formError;
 
   static final _emailPattern = RegExp(r'^[\w\.\-+]+@[\w\-]+\.[a-zA-Z]{2,}$');
 
@@ -83,8 +85,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
         _emailError = 'Please enter your email.';
       } else if (!_emailPattern.hasMatch(email)) {
         _emailError = 'Please enter a valid email.';
-      } else if (context.read<AuthState>().findByEmail(email) != null) {
-        _emailError = 'An account with this email already exists.';
       } else {
         _emailError = null;
       }
@@ -118,13 +118,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_validate()) return;
+    if (_isSubmitting || !_validate()) return;
 
-    setState(() => _isSubmitting = true);
-    if (!mounted) return;
-    setState(() => _isSubmitting = false);
-
-    context.read<AuthState>().startRegistration(
+    setState(() {
+      _isSubmitting = true;
+      _formError = null;
+    });
+    final auth = context.read<AuthState>();
+    auth.startRegistration(
       name: _nameController.text.trim(),
       email: _emailController.text.trim(),
       community: _communityController.text.trim(),
@@ -132,8 +133,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
       password: _passwordController.text,
     );
 
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const RoleSelectionScreen()));
+    try {
+      await auth.completeRegistration(UserRole.renter);
+      if (!mounted) return;
+      if (auth.avatarUploadError != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(auth.avatarUploadError!)));
+      }
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
+        (route) => false,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _formError = error.toString();
+      });
+    }
   }
 
   @override
@@ -246,6 +263,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 textInputAction: TextInputAction.done,
               ),
               const SizedBox(height: AppSpacing.lg),
+              if (_formError != null)
+                Text(
+                  _formError!,
+                  style: const TextStyle(color: AppColors.error),
+                ),
               PrimaryButton(
                 label: 'CREATE ACCOUNT',
                 isLoading: _isSubmitting,

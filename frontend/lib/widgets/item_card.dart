@@ -36,6 +36,7 @@ class _ItemCardState extends State<ItemCard> {
         decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(color: AppColors.border),
           boxShadow: AppShadows.card,
         ),
         clipBehavior: Clip.antiAlias,
@@ -80,12 +81,15 @@ class _ItemCardState extends State<ItemCard> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        item.priceLabel,
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14.5,
+                      Flexible(
+                        child: Text(
+                          item.priceLabel,
+                          maxLines: 2,
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 16,
+                          ),
                         ),
                       ),
                       Row(
@@ -94,7 +98,7 @@ class _ItemCardState extends State<ItemCard> {
                           const Icon(
                             Icons.star_rounded,
                             size: 15,
-                            color: Color(0xFFF5A623),
+                            color: AppColors.warning,
                           ),
                           const SizedBox(width: 2),
                           Text(

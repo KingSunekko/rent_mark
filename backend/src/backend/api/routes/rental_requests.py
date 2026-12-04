@@ -1,5 +1,6 @@
 import logging
 from uuid import UUID
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from postgrest.exceptions import APIError
@@ -31,17 +32,15 @@ _ERRORS = {
 }
 
 
-def _participant_column(user: CurrentUser) -> str:
-    if user.role == "renter":
-        return "renter_id"
-    if user.role == "owner":
-        return "owner_id"
-    raise HTTPException(403, "Renter or owner access required")
+def _participant_column(user: CurrentUser, mode: str | None = None) -> str:
+    if user.role not in {"renter", "owner"}:
+        raise HTTPException(403, "Renter or owner access required")
+    return "renter_id" if (mode or user.role) == "renter" else "owner_id"
 
 
 @router.post("", response_model=RentalRequestResponse, status_code=201)
 def create_request(payload: RentalRequestCreate, user: CurrentUser):
-    if user.role != "renter":
+    if user.role not in {"renter", "owner"}:
         raise HTTPException(403, "Renter access required")
     params = {f"p_{key}": value for key, value in payload.model_dump(mode="json").items()}
     params["p_renter_id"] = user.id
@@ -60,8 +59,8 @@ def create_request(payload: RentalRequestCreate, user: CurrentUser):
 
 
 @router.get("", response_model=list[RentalRequestResponse])
-def list_requests(user: CurrentUser, limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0)):
-    column = _participant_column(user)
+def list_requests(user: CurrentUser, limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0), mode: Literal["renter", "owner"] | None = None):
+    column = _participant_column(user, mode)
     try:
         return (get_supabase_client().table("rental_requests").select("*")
                 .eq(column, user.id).order("requested_at", desc=True).order("id")
@@ -72,10 +71,10 @@ def list_requests(user: CurrentUser, limit: int = Query(50, ge=1, le=100), offse
 
 @router.get("/{request_id}", response_model=RentalRequestResponse)
 def get_request(request_id: UUID, user: CurrentUser):
-    column = _participant_column(user)
+    _participant_column(user)
     try:
         rows = (get_supabase_client().table("rental_requests").select("*")
-                .eq(column, user.id).eq("id", str(request_id)).limit(1).execute().data or [])
+                .or_(f"renter_id.eq.{user.id},owner_id.eq.{user.id}").eq("id", str(request_id)).limit(1).execute().data or [])
     except Exception as exc:
         raise HTTPException(502, "Rental request could not be loaded") from exc
     if not rows:
@@ -87,10 +86,6 @@ def get_request(request_id: UUID, user: CurrentUser):
 def transition_request(request_id: UUID, payload: RentalRequestTransition, user: CurrentUser):
     if user.role not in {"renter", "owner"}:
         raise HTTPException(403, "Renter or owner access required")
-    if payload.status == "return_requested" and user.role != "renter":
-        raise HTTPException(403, "Renter access required")
-    if payload.status != "return_requested" and user.role != "owner":
-        raise HTTPException(403, "Owner access required")
     params = {
         "p_actor_id": user.id,
         "p_request_id": str(request_id),

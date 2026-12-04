@@ -6,6 +6,8 @@ import 'custom_text_field.dart';
 /// A password input with an eye icon toggling hidden/visible text.
 /// Reused for both Password and Confirm Password fields.
 class PasswordField extends StatefulWidget {
+  final bool outlined;
+  final ValueChanged<String>? onSubmitted;
   final String label;
   final String hint;
   final TextEditingController controller;
@@ -16,6 +18,8 @@ class PasswordField extends StatefulWidget {
   const PasswordField({
     super.key,
     required this.label,
+    this.outlined = false,
+    this.onSubmitted,
     required this.controller,
     this.hint = 'Enter your password',
     this.errorText,
@@ -34,6 +38,9 @@ class _PasswordFieldState extends State<PasswordField> {
   Widget build(BuildContext context) {
     return CustomTextField(
       label: widget.label,
+      outlined: widget.outlined,
+      onSubmitted: widget.onSubmitted,
+      autofillHints: const [AutofillHints.password],
       hint: widget.hint,
       icon: Icons.lock_outline_rounded,
       controller: widget.controller,
@@ -42,10 +49,11 @@ class _PasswordFieldState extends State<PasswordField> {
       onChanged: widget.onChanged,
       textInputAction: widget.textInputAction,
       suffixIcon: IconButton(
+        tooltip: _obscure ? 'Show password' : 'Hide password',
         icon: Icon(
           _obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
           size: 20,
-          color: AppColors.textMuted,
+          color: AppColors.textSecondary,
         ),
         onPressed: () => setState(() => _obscure = !_obscure),
       ),

@@ -42,6 +42,7 @@ class OwnerHomeScreen extends StatelessWidget {
     final name = user?.name ?? ownerName;
     final location = user?.community ?? community;
     final photo = user?.profileImageBytes ?? profileImageBytes;
+    final avatarUrl = user?.avatarUrl;
     final requests = context.watch<RentalRequestsState>().requests;
     final unread = context.watch<NotificationsState>().unreadFor(
       UserRole.owner,
@@ -101,6 +102,7 @@ class OwnerHomeScreen extends StatelessWidget {
               children: [
                 _Header(
                   photo: photo,
+                  avatarUrl: avatarUrl,
                   unread: unread,
                   notifications: () => Navigator.push(
                     context,
@@ -292,11 +294,13 @@ class OwnerHomeScreen extends StatelessWidget {
 
 class _Header extends StatelessWidget {
   final Uint8List? photo;
+  final String? avatarUrl;
   final int unread;
   final VoidCallback notifications;
   final VoidCallback profile;
   const _Header({
     required this.photo,
+    required this.avatarUrl,
     required this.unread,
     required this.notifications,
     required this.profile,
@@ -333,8 +337,12 @@ class _Header extends StatelessWidget {
         child: CircleAvatar(
           radius: 20,
           backgroundColor: AppColors.primarySofter,
-          backgroundImage: photo == null ? null : MemoryImage(photo!),
-          child: photo == null
+          backgroundImage: photo != null
+              ? MemoryImage(photo!)
+              : (avatarUrl != null && avatarUrl!.isNotEmpty
+                    ? NetworkImage(avatarUrl!)
+                    : null),
+          child: photo == null && (avatarUrl == null || avatarUrl!.isEmpty)
               ? const Icon(
                   Icons.person_outline_rounded,
                   color: AppColors.textPrimary,

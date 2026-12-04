@@ -256,7 +256,6 @@ class _UsersManagement extends StatefulWidget {
 
 class _UsersManagementState extends State<_UsersManagement> {
   String query = '';
-  UserRole? role;
 
   @override
   Widget build(BuildContext context) {
@@ -266,11 +265,10 @@ class _UsersManagementState extends State<_UsersManagement> {
         .toList();
     final normalized = query.trim().toLowerCase();
     final users = allUsers.where((user) {
-      return (role == null || user.role == role) &&
-          (normalized.isEmpty ||
-              user.name.toLowerCase().contains(normalized) ||
-              user.email.toLowerCase().contains(normalized) ||
-              user.community.toLowerCase().contains(normalized));
+      return normalized.isEmpty ||
+          user.name.toLowerCase().contains(normalized) ||
+          user.email.toLowerCase().contains(normalized) ||
+          user.community.toLowerCase().contains(normalized);
     }).toList();
     return _AdminPage(
       title: 'User Management',
@@ -279,26 +277,14 @@ class _UsersManagementState extends State<_UsersManagement> {
           hint: 'Search name, email, or community',
           onChanged: (value) => setState(() => query = value),
         ),
-        const SizedBox(height: AppSpacing.md),
-        _RoleFilterBar(
-          selectedRole: role,
-          allCount: allUsers.length,
-          renterCount: allUsers
-              .where((user) => user.role == UserRole.renter)
-              .length,
-          ownerCount: allUsers
-              .where((user) => user.role == UserRole.owner)
-              .length,
-          onChanged: (value) => setState(() => role = value),
-        ),
         const SizedBox(height: AppSpacing.lg),
         _ResultHeader(label: 'Accounts', count: users.length),
         const SizedBox(height: AppSpacing.md),
         if (users.isEmpty)
           const _AdminEmpty(
             icon: Icons.person_search_outlined,
-            title: 'No matching users',
-            message: 'Try a different search or role filter.',
+            title: 'No matching accounts',
+            message: 'Try a different name, email, or community.',
           ),
         ...users.map((user) {
           final suspended = state.isSuspended(user.email);
@@ -307,7 +293,7 @@ class _UsersManagementState extends State<_UsersManagement> {
             child: _ManagementCard(
               icon: Icons.person_outline_rounded,
               title: user.name,
-              subtitle: '${user.role.label} • ${user.email}\n${user.community}',
+              subtitle: '${user.email}\n${user.community}',
               status: suspended ? 'Suspended' : 'Active',
               imageBytes: user.profileImageBytes,
               destructive: suspended,
@@ -688,139 +674,6 @@ class _AdminSearch extends StatelessWidget {
       hintText: hint,
       prefixIcon: const Icon(Icons.search_rounded),
       suffixIcon: const Icon(Icons.tune_rounded),
-    ),
-  );
-}
-
-class _RoleFilterBar extends StatelessWidget {
-  final UserRole? selectedRole;
-  final int allCount;
-  final int renterCount;
-  final int ownerCount;
-  final ValueChanged<UserRole?> onChanged;
-
-  const _RoleFilterBar({
-    required this.selectedRole,
-    required this.allCount,
-    required this.renterCount,
-    required this.ownerCount,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(4),
-    decoration: BoxDecoration(
-      color: AppColors.primarySofter,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      border: Border.all(color: AppColors.border),
-    ),
-    child: Row(
-      children: [
-        _RoleFilterOption(
-          label: 'All',
-          count: allCount,
-          selected: selectedRole == null,
-          onTap: () => onChanged(null),
-        ),
-        _RoleFilterOption(
-          label: 'Renters',
-          count: renterCount,
-          selected: selectedRole == UserRole.renter,
-          onTap: () => onChanged(UserRole.renter),
-        ),
-        _RoleFilterOption(
-          label: 'Owners',
-          count: ownerCount,
-          selected: selectedRole == UserRole.owner,
-          onTap: () => onChanged(UserRole.owner),
-        ),
-      ],
-    ),
-  );
-}
-
-class _RoleFilterOption extends StatelessWidget {
-  final String label;
-  final int count;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _RoleFilterOption({
-    required this.label,
-    required this.count,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) => Expanded(
-    child: Semantics(
-      button: true,
-      selected: selected,
-      label: '$label, $count accounts',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          height: 40,
-          decoration: BoxDecoration(
-            color: selected ? AppColors.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            border: selected ? Border.all(color: AppColors.primarySoft) : null,
-            boxShadow: selected ? AppShadows.card : null,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (selected) ...[
-                const Icon(
-                  Icons.check_rounded,
-                  size: 15,
-                  color: AppColors.primary,
-                ),
-                const SizedBox(width: 3),
-              ],
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: selected
-                        ? AppColors.primary
-                        : AppColors.textSecondary,
-                    fontSize: 12.5,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Container(
-                constraints: const BoxConstraints(minWidth: 20),
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                decoration: BoxDecoration(
-                  color: selected ? AppColors.primarySoft : AppColors.border,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-                child: Text(
-                  '$count',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: selected
-                        ? AppColors.primary
-                        : AppColors.textSecondary,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     ),
   );
 }

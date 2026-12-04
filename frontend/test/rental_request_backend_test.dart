@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rent_mark/models/rental_request.dart';
+import 'package:rent_mark/models/user_role.dart';
 import 'package:rent_mark/services/item_api_service.dart';
 import 'package:rent_mark/services/rental_request_api_service.dart';
 import 'package:rent_mark/state/rental_requests_state.dart';
@@ -63,7 +64,8 @@ class FakeApi extends RentalRequestApiService {
   final keys = <String>[];
   RentalRequest? transitioned;
   @override
-  Future<List<RentalRequest>> list(String token) => loading.future;
+  Future<List<RentalRequest>> list(String token, {UserRole? mode}) =>
+      loading.future;
   @override
   Future<RentalRequest> create(
     String token,
@@ -108,6 +110,13 @@ class FakeApi extends RentalRequestApiService {
 }
 
 void main() {
+  test('signed-out rental submission cannot create a local success', () async {
+    final state = RentalRequestsState(api: FakeApi());
+    await expectLater(state.submitRequest(RentalRequest.fromJson(record()), 'retry-id'),
+      throwsA(isA<ApiException>()));
+    expect(state.requests, isEmpty);
+    state.dispose();
+  });
   test(
     'remote model displays authoritative server total and immutable quote',
     () {

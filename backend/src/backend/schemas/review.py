@@ -18,6 +18,7 @@ class ReviewResponse(BaseModel):
     renter_id: UUID
     owner_id: UUID
     renter_name: str
+    renter_avatar_url: str | None = None
     owner_name: str
     item_name: str
     rating: int

@@ -11,6 +11,7 @@ import '../widgets/item_image.dart';
 import '../widgets/request_review_section.dart';
 import '../widgets/request_status_badge.dart';
 import '../widgets/rental_status_timeline.dart';
+import '../services/auth_api_service.dart';
 
 class OwnerRequestDetailsScreen extends StatefulWidget {
   final RentalRequest request;
@@ -24,169 +25,153 @@ class OwnerRequestDetailsScreen extends StatefulWidget {
 
 class _OwnerRequestDetailsScreenState extends State<OwnerRequestDetailsScreen> {
   RentalRequest get request => widget.request;
+  bool _updating = false;
+  bool _dialogOpen = false;
+
+  Future<bool> _confirm(String title, String message, String action) async {
+    if (_updating || _dialogOpen) return false;
+    _dialogOpen = true;
+    try {
+      return await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              scrollable: true,
+              title: Text(title),
+              content: Text(message),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('CANCEL'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(action),
+                ),
+              ],
+            ),
+          ) ==
+          true;
+    } finally {
+      _dialogOpen = false;
+    }
+  }
+
+  Future<void> _update({
+    required Future<void> Function(RentalRequestsState) action,
+    required RentalRequestStatus expectedStatus,
+    required String title,
+    required String message,
+    required String success,
+    NotificationKind kind = NotificationKind.status,
+  }) async {
+    if (_updating || !mounted) return;
+    setState(() => _updating = true);
+    try {
+      await action(context.read<RentalRequestsState>());
+      if (!mounted) return;
+      if (request.status != expectedStatus) {
+        throw const ApiException(
+          'Rental status did not change. Please reload and try again.',
+        );
+      }
+      if (!request.isRemote) {
+        context.read<NotificationsState>().add(
+          audience: UserRole.renter,
+          title: title,
+          message: message,
+          kind: kind,
+          relatedRequestId: request.id,
+        );
+      }
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(success)));
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is ApiException
+          ? error.message
+          : 'The rental could not be updated. Please try again.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) setState(() => _updating = false);
+    }
+  }
 
   Future<void> _approve() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Approve Rental Request?'),
-        content: Text(
+    if (!await _confirm(
+          'Approve Rental Request?',
           '${request.item.name}\nRenter: ${request.renterName}\nDates: ${request.rentalPeriodLabel}\nTotal: ${request.estimatedTotalLabel}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('CANCEL'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('APPROVE'),
-          ),
-        ],
-      ),
-    );
-
-    if (ok == true && mounted) {
-      context.read<RentalRequestsState>().approve(request);
-      context.read<NotificationsState>().add(
-        audience: UserRole.renter,
-        title: 'Request approved',
-        message: 'Your request for ${request.item.name} was approved.',
-        kind: NotificationKind.status,
-        relatedRequestId: request.id,
-      );
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Rental request approved.')));
+          'APPROVE',
+        ) ||
+        !mounted) {
+      return;
     }
+    await _update(
+      action: (state) => state.approve(request),
+      expectedStatus: RentalRequestStatus.approved,
+      title: 'Request approved',
+      message: 'Your request for ${request.item.name} was approved.',
+      success: 'Rental request approved.',
+    );
   }
 
   Future<void> _reject() async {
-    final controller = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Reject Rental Request?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${request.item.name}\nRenter: ${request.renterName}'),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Reason for rejection (optional)',
-                hintText: 'Item is unavailable during these dates.',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('CANCEL'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('REJECT'),
-          ),
-        ],
-      ),
-    );
-
-    if (ok == true && mounted) {
-      context.read<RentalRequestsState>().reject(
-        request,
-        reason: controller.text.trim(),
+    if (_updating || _dialogOpen) return;
+    _dialogOpen = true;
+    String? reason;
+    try {
+      reason = await showDialog<String>(
+        context: context,
+        builder: (_) => _RejectionDialog(request: request),
       );
-      context.read<NotificationsState>().add(
-        audience: UserRole.renter,
-        title: 'Request rejected',
-        message: 'Your request for ${request.item.name} was not approved.',
-        kind: NotificationKind.status,
-        relatedRequestId: request.id,
-      );
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Rental request rejected.')));
+    } finally {
+      _dialogOpen = false;
     }
-    controller.dispose();
+    if (reason == null || !mounted) return;
+    await _update(
+      action: (state) => state.reject(request, reason: reason!),
+      expectedStatus: RentalRequestStatus.rejected,
+      title: 'Request rejected',
+      message: 'Your request for ${request.item.name} was not approved.',
+      success: 'Rental request rejected.',
+    );
   }
 
   Future<void> _startRental() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Start Rental?'),
-        content: Text(
+    if (!await _confirm(
+          'Start Rental?',
           'Mark ${request.item.name} as handed over to ${request.renterName} and start rental tracking?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('CANCEL'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('START RENTAL'),
-          ),
-        ],
-      ),
-    );
-
-    if (ok == true && mounted) {
-      context.read<RentalRequestsState>().startRental(request);
-      context.read<NotificationsState>().add(
-        audience: UserRole.renter,
-        title: 'Rental started',
-        message: '${request.item.name} is now an active rental.',
-        kind: NotificationKind.status,
-        relatedRequestId: request.id,
-      );
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Rental is now active.')));
+          'START RENTAL',
+        ) ||
+        !mounted) {
+      return;
     }
+    await _update(
+      action: (state) => state.startRental(request),
+      expectedStatus: RentalRequestStatus.active,
+      title: 'Rental started',
+      message: '${request.item.name} is now an active rental.',
+      success: 'Rental is now active.',
+    );
   }
 
   Future<void> _confirmReturn() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Confirm Item Return?'),
-        content: Text(
-          'Confirm that ${request.item.name} was returned by '
-          '${request.renterName} and complete this rental?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('CANCEL'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('CONFIRM RETURN'),
-          ),
-        ],
-      ),
-    );
-
-    if (ok == true && mounted) {
-      context.read<RentalRequestsState>().confirmReturn(request);
-      context.read<NotificationsState>().add(
-        audience: UserRole.renter,
-        title: 'Return confirmed',
-        message: '${request.item.name} was returned successfully.',
-        kind: NotificationKind.returnUpdate,
-        relatedRequestId: request.id,
-      );
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Item return confirmed. Rental completed.'),
-        ),
-      );
+    if (!await _confirm(
+          'Confirm Item Return?',
+          'Confirm that ${request.item.name} was returned by ${request.renterName} and complete this rental?',
+          'CONFIRM RETURN',
+        ) ||
+        !mounted) {
+      return;
     }
+    await _update(
+      action: (state) => state.confirmReturn(request),
+      expectedStatus: RentalRequestStatus.completed,
+      title: 'Return confirmed',
+      message: '${request.item.name} was returned successfully.',
+      success: 'Item return confirmed. Rental completed.',
+      kind: NotificationKind.returnUpdate,
+    );
   }
 
   @override
@@ -226,7 +211,9 @@ class _OwnerRequestDetailsScreenState extends State<OwnerRequestDetailsScreen> {
                         child: SafeArea(
                           bottom: false,
                           child: CircleAvatar(
-                            backgroundColor: Colors.white.withValues(alpha: .94),
+                            backgroundColor: Colors.white.withValues(
+                              alpha: .94,
+                            ),
                             child: IconButton(
                               icon: const Icon(Icons.arrow_back_rounded),
                               onPressed: () => Navigator.of(context).pop(),
@@ -313,14 +300,73 @@ class _OwnerRequestDetailsScreenState extends State<OwnerRequestDetailsScreen> {
               ),
             ),
           ),
+          if (_updating) const LinearProgressIndicator(),
           if (pending)
-            _ApproveRejectBar(onReject: _reject, onApprove: _approve),
-          if (approved) _StartRentalBar(onStart: _startRental),
-          if (returnRequested) _ConfirmReturnBar(onConfirm: _confirmReturn),
+            _ApproveRejectBar(
+              onReject: _updating ? null : _reject,
+              onApprove: _updating ? null : _approve,
+            ),
+          if (approved)
+            _StartRentalBar(onStart: _updating ? null : _startRental),
+          if (returnRequested)
+            _ConfirmReturnBar(onConfirm: _updating ? null : _confirmReturn),
         ],
       ),
     );
   }
+}
+
+class _RejectionDialog extends StatefulWidget {
+  final RentalRequest request;
+  const _RejectionDialog({required this.request});
+
+  @override
+  State<_RejectionDialog> createState() => _RejectionDialogState();
+}
+
+class _RejectionDialogState extends State<_RejectionDialog> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const Text('Reject Rental Request?'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${widget.request.item.name}\nRenter: ${widget.request.renterName}',
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _reason,
+          maxLines: 3,
+          maxLength: 300,
+          decoration: const InputDecoration(
+            labelText: 'Reason for rejection (optional)',
+            hintText: 'Item is unavailable during these dates.',
+          ),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('CANCEL'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context, _reason.text.trim()),
+        child: const Text('REJECT'),
+      ),
+    ],
+  );
 }
 
 class _InfoBox extends StatelessWidget {
@@ -357,8 +403,8 @@ class _InfoBox extends StatelessWidget {
 }
 
 class _ApproveRejectBar extends StatelessWidget {
-  final VoidCallback onReject;
-  final VoidCallback onApprove;
+  final VoidCallback? onReject;
+  final VoidCallback? onApprove;
 
   const _ApproveRejectBar({required this.onReject, required this.onApprove});
 
@@ -394,7 +440,7 @@ class _ApproveRejectBar extends StatelessWidget {
 }
 
 class _StartRentalBar extends StatelessWidget {
-  final VoidCallback onStart;
+  final VoidCallback? onStart;
 
   const _StartRentalBar({required this.onStart});
 
@@ -415,7 +461,7 @@ class _StartRentalBar extends StatelessWidget {
 }
 
 class _ConfirmReturnBar extends StatelessWidget {
-  final VoidCallback onConfirm;
+  final VoidCallback? onConfirm;
 
   const _ConfirmReturnBar({required this.onConfirm});
 

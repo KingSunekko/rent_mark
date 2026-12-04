@@ -1,0 +1,7 @@
+# Copy to key.properties (ignored by Git) and fill in your release credentials.
+# Use forward slashes for Windows paths. Relative paths start at android/.
+# Keep the keystore and passwords backed up privately; updates need the same key.
+storeFile=release-keystore.jks
+storePassword=
+keyAlias=rentmark
+keyPassword=

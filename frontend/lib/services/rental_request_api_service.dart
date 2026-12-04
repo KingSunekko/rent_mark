@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../models/rental_request.dart';
+import '../models/user_role.dart';
 import 'item_api_service.dart';
 
 class RentalRequestApiService {
@@ -40,12 +41,12 @@ class RentalRequestApiService {
     return RentalRequest.fromJson(data as Map<String, dynamic>);
   }
 
-  Future<List<RentalRequest>> list(String token) async {
+  Future<List<RentalRequest>> list(String token, {UserRole? mode}) async {
     final requests = <String, RentalRequest>{};
     for (var offset = 0; ; offset += 50) {
       final data = await _transport.requestJson(
         'GET',
-        '/api/v1/rental-requests?limit=50&offset=$offset',
+        '/api/v1/rental-requests?${mode == null ? '' : 'mode=${mode.name}&'}limit=50&offset=$offset',
         token,
       ) as List<dynamic>;
       for (final row in data) {

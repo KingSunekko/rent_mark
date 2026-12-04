@@ -97,6 +97,12 @@ class PagedApi extends ItemApiService {
 }
 
 void main() {
+  test('signed-out listing save cannot create a local success', () async {
+    final store = OwnerListingsStore.forTesting(FakeApi());
+    await expectLater(store.saveRemote(listing('owner-local-new'), null), throwsException);
+    expect(store.items, isEmpty);
+    store.dispose();
+  });
   test(
     'owner response arriving after logout cannot restore private items',
     () async {

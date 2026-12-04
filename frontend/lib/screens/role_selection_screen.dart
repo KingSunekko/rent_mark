@@ -9,8 +9,7 @@ import '../widgets/role_selection_card.dart';
 import '../widgets/primary_button.dart';
 import '../navigation/destination_router.dart';
 
-/// Shown right after Registration. Only Renter and Owner are offered —
-/// Admin is intentionally never shown on this screen (spec §7, §10).
+/// Public operating modes, shown after login or account creation.
 class RoleSelectionScreen extends StatefulWidget {
   const RoleSelectionScreen({super.key});
 
@@ -23,6 +22,13 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   bool _submitting = false;
   String? _error;
 
+  @override
+  void initState() {
+    super.initState();
+    final mode = context.read<AuthState>().activeMode;
+    if (mode != UserRole.admin) _selected = mode;
+  }
+
   Future<void> _continue() async {
     if (_selected == null) return;
     setState(() {
@@ -30,12 +36,20 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
       _error = null;
     });
     try {
-      final user = await context.read<AuthState>().completeRegistration(
-        _selected!,
-      );
+      final auth = context.read<AuthState>();
+      final user = auth.currentUser;
+      if (user == null) throw StateError('Please log in to choose your mode.');
+      auth.switchMode(_selected!);
       if (!mounted) return;
+      final photoError = context.read<AuthState>().avatarUploadError;
+      if (photoError != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(photoError)));
+      }
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => destinationForRole(user)),
+        MaterialPageRoute(
+          builder: (_) => destinationForRole(user, mode: _selected),
+        ),
         (route) => false,
       );
     } catch (error) {
@@ -62,27 +76,43 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const ScreenHeader(
-                title: 'How will you use RentMark?',
-                subtitle: 'Choose how you want to use the platform.',
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              RoleSelectionCard(
-                icon: Icons.search_rounded,
-                title: 'Renter',
-                description: 'Find and rent items from your community.',
-                selected: _selected == UserRole.renter,
-                onTap: () => setState(() => _selected = UserRole.renter),
+              Expanded(
+                child: ListView(
+                  children: [
+                    const ScreenHeader(
+                      title: 'Choose your mode',
+                      subtitle: 'You can switch anytime from your profile.',
+                      showBack: false,
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    RoleSelectionCard(
+                      icon: Icons.search_rounded,
+                      title: 'Renter',
+                      description: 'Find and rent items from your community.',
+                      selected: _selected == UserRole.renter,
+                      onTap: () {
+                        if (!_submitting) {
+                          setState(() => _selected = UserRole.renter);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    RoleSelectionCard(
+                      icon: Icons.storefront_rounded,
+                      title: 'Owner',
+                      description:
+                          'List your items and rent out things you own.',
+                      selected: _selected == UserRole.owner,
+                      onTap: () {
+                        if (!_submitting) {
+                          setState(() => _selected = UserRole.owner);
+                        }
+                      },
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: AppSpacing.md),
-              RoleSelectionCard(
-                icon: Icons.storefront_rounded,
-                title: 'Owner',
-                description: 'List your items and rent out things you own.',
-                selected: _selected == UserRole.owner,
-                onTap: () => setState(() => _selected = UserRole.owner),
-              ),
-              const Spacer(),
               if (_error != null)
                 Text(_error!, style: const TextStyle(color: AppColors.error)),
               PrimaryButton(

@@ -7,6 +7,9 @@ import '../theme/app_theme.dart';
 /// Supports a leading icon, a clear label above the field, a focus state
 /// (blue border) and an error state (red border + inline message).
 class CustomTextField extends StatelessWidget {
+  final bool outlined;
+  final Iterable<String>? autofillHints;
+  final ValueChanged<String>? onSubmitted;
   final String label;
   final String hint;
   final IconData icon;
@@ -22,6 +25,9 @@ class CustomTextField extends StatelessWidget {
   const CustomTextField({
     super.key,
     required this.label,
+    this.outlined = false,
+    this.autofillHints,
+    this.onSubmitted,
     required this.hint,
     required this.icon,
     required this.controller,
@@ -50,25 +56,29 @@ class CustomTextField extends StatelessWidget {
           obscureText: obscureText,
           textInputAction: textInputAction,
           onChanged: onChanged,
+          onSubmitted: onSubmitted,
+          autofillHints: autofillHints,
           style: const TextStyle(
-            fontSize: 15,
+            fontSize: 16,
             fontWeight: FontWeight.w500,
             color: AppColors.textPrimary,
           ),
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: const TextStyle(
-              color: AppColors.textMuted,
+              color: AppColors.textSecondary,
               fontWeight: FontWeight.w400,
             ),
             filled: true,
             fillColor: _hasError
                 ? AppColors.errorSoft
+                : outlined
+                ? AppColors.surface
                 : AppColors.primarySofter,
             prefixIcon: Icon(
               icon,
               size: 20,
-              color: _hasError ? AppColors.error : AppColors.textMuted,
+              color: _hasError ? AppColors.error : AppColors.textSecondary,
             ),
             suffixIcon: suffixIcon,
             contentPadding: const EdgeInsets.symmetric(vertical: 16),
@@ -79,7 +89,11 @@ class CustomTextField extends StatelessWidget {
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.md),
               borderSide: BorderSide(
-                color: _hasError ? AppColors.error : Colors.transparent,
+                color: _hasError
+                    ? AppColors.error
+                    : outlined
+                    ? AppColors.borderStrong
+                    : Colors.transparent,
                 width: 1.4,
               ),
             ),
@@ -102,12 +116,14 @@ class CustomTextField extends StatelessWidget {
                 color: AppColors.error,
               ),
               const SizedBox(width: 4),
-              Text(
-                errorText!,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  color: AppColors.error,
-                  fontWeight: FontWeight.w500,
+              Expanded(
+                child: Text(
+                  errorText!,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.error,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ],

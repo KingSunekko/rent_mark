@@ -83,7 +83,11 @@ class _ItemDetailsScreenState extends State<ItemDetailsScreen> {
         )
         .length;
     final similar = OwnerListingsStore.instance.discoveryItems
-        .map((listing) => listing.toRentalItem())
+        .map(
+          (listing) => listing.toRentalItem(
+            rating: reviewState.averageForItem(listing.id),
+          ),
+        )
         .where(
           (candidate) =>
               candidate.id != item.id && candidate.category == item.category,

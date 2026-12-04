@@ -119,11 +119,12 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  Wrap(
+                    alignment: WrapAlignment.center,
                     children: List.generate(
                       5,
                       (index) => IconButton(
+                        tooltip: 'Rate ${index + 1} stars',
                         onPressed: () => setState(() {
                           _rating = index + 1;
                           _error = null;
@@ -132,7 +133,7 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
                           index < _rating
                               ? Icons.star_rounded
                               : Icons.star_border_rounded,
-                          size: 38,
+                          size: 32,
                           color: const Color(0xFFF5A623),
                         ),
                       ),

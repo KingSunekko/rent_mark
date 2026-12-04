@@ -5,6 +5,15 @@ import '../models/rental_item.dart';
 class FavoritesState extends ChangeNotifier {
   final Map<String, RentalItem> _items = {};
   final Map<String, RentalItem> _recentlyViewed = {};
+  String? _accountId;
+
+  void configureAccount(String? accountId) {
+    if (_accountId == accountId) return;
+    _accountId = accountId;
+    _items.clear();
+    _recentlyViewed.clear();
+    notifyListeners();
+  }
 
   List<RentalItem> get items => List.unmodifiable(_items.values);
   List<RentalItem> get recentlyViewed =>

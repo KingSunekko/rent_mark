@@ -120,6 +120,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     context.read<NotificationsState>().markAllRead(widget.role);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
+        duration: const Duration(seconds: 4),
+        persist: MediaQuery.accessibleNavigationOf(context),
         content: const Text('All notifications marked as read.'),
         action: SnackBarAction(
           label: 'UNDO',
@@ -274,6 +276,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                 state.remove(item);
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
+                                    duration: const Duration(seconds: 4),
+                                    persist: MediaQuery.accessibleNavigationOf(
+                                      context,
+                                    ),
                                     content: const Text(
                                       'Notification removed.',
                                     ),
@@ -344,24 +350,28 @@ class _NotificationRow extends StatelessWidget {
           color: item.isRead ? AppColors.border : color.withValues(alpha: .25),
         ),
       ),
-      child: ListTile(
-        onTap: tap,
-        leading: CircleAvatar(
-          backgroundColor: color.withValues(alpha: .12),
-          child: Icon(icon, color: color, size: 20),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: ListTile(
+          onTap: tap,
+          leading: CircleAvatar(
+            backgroundColor: color.withValues(alpha: .12),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          title: Text(item.title),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(item.message, maxLines: 2, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 3),
+              Text(time, style: Theme.of(context).textTheme.labelMedium),
+            ],
+          ),
+          trailing: item.isRead
+              ? const Icon(Icons.chevron_right_rounded)
+              : Icon(Icons.circle, size: 9, color: color),
         ),
-        title: Text(item.title),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(item.message, maxLines: 2, overflow: TextOverflow.ellipsis),
-            const SizedBox(height: 3),
-            Text(time, style: Theme.of(context).textTheme.labelMedium),
-          ],
-        ),
-        trailing: item.isRead
-            ? const Icon(Icons.chevron_right_rounded)
-            : Icon(Icons.circle, size: 9, color: color),
       ),
     ),
   );

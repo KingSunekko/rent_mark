@@ -617,3 +617,17 @@ be considered complete.
 - Cleanup remains best-effort during network/Storage failures or app termination.
   Concurrent attachment of a path during deletion is not transactionally guarded;
   pagination reflects a live catalog rather than a fixed snapshot.
+
+## Unified account and login diagnostics (2026-10-02)
+
+Public accounts choose Renter or Owner mode after login or registration. The profile menu switches mode with the same identity and authentication tokens and replaces the navigation stack. Profile role stays unchanged. Admin login keeps its dashboard. Registration creates a public account before initial mode selection, with the compatible default renter role.
+
+Request queries send `mode=renter|owner`. Request loads and mutations, listing loads/mutations, and notification loads/mutation failures use session versions so late work cannot replace the selected mode's state. Reviews remain account-wide and retain both given and received reviews. Notification audiences come from the backend's existing transaction events; system notifications appear in either mode, and read state stays on the account.
+
+Auth diagnostics include only endpoint host/port and fixed auth route, HTTP status, a normalized content-type category, response shape, and length. They exclude submitted credentials, tokens, URL query values, and response bodies. Credential errors retain valid API details; structured validation errors retain messages without echoed inputs. HTML/empty error responses use HTTP status. Successful responses must validate tokens and the complete user payload before replacing session tokens. Backend failures never fall back to mock authentication; the existing explicitly unconfigured demo mode is unchanged.
+
+Start the frontend with `--dart-define=API_BASE_URL=http://YOUR_PC_LAN_IP:8000` for a physical device or `http://10.0.2.2:8000` for the Android emulator. The value is compile-time configuration; rebuild after changing it. The local backend at `http://127.0.0.1:8000` returned health HTTP 200, advertised `/api/v1/auth/login` in OpenAPI, and returned HTTP 401, application/json, object-shaped response for a fabricated invalid account. This does not identify the endpoint compiled into the deployed app or reproduce its reported non-JSON response; deployed server logs were unavailable.
+
+Verification: backend full suite 155 passed (two dependency deprecation warnings); Flutter full suite 70 passed; Flutter analysis reported no issues. Tests cover both legacy public roles, registration compatibility, admin isolation, dependency suspension rejection, self-rental/error mappings, ownership/participant filtering, review eligibility mappings, unchanged identity/tokens, stack replacement, audiences, and stale loads/writes. The chooser was widget-tested at 375x667 and 667x375 with doubled text and reduced motion.
+
+Database RPC tests use mocks and migration tests inspect guard definitions; they do not prove live PostgreSQL transaction behavior or the full listing/rental workflow against a live database. No disposable database or SQL tooling was available to apply and execute the migration/rollback. No deployed-device login or successful deployed-account end-to-end flow was verified. The observed deployed login failure remains unconfirmed. Deployment and rollback instructions are in `../backend/README.md`: database, backend, then frontend; no migration was applied during this work.

@@ -27,6 +27,7 @@ class MockUser {
   final UserRole role;
   final String community;
   final Uint8List? profileImageBytes;
+  final String? avatarUrl;
   final String phone;
   final String bio;
   final DateTime? joinedAt;
@@ -39,6 +40,7 @@ class MockUser {
     required this.role,
     required this.community,
     this.profileImageBytes,
+    this.avatarUrl,
     this.phone = '',
     this.bio = '',
     this.joinedAt,

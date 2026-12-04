@@ -93,12 +93,7 @@ class OwnerListingsStore extends ChangeNotifier {
 
   Future<OwnerListing> saveRemote(OwnerListing item, String? token) async {
     if (!_remoteEnabled || token == null) {
-      if (_items.any((existing) => existing.id == item.id)) {
-        update(item);
-      } else {
-        add(item);
-      }
-      return item;
+      throw const ApiException('Please log in to save a listing.', 401);
     }
 
     final session = _session;
@@ -148,14 +143,20 @@ class OwnerListingsStore extends ChangeNotifier {
   }
 
   Future<void> removeRemote(String id, String? token) async {
+    if (!_remoteEnabled || token == null) {
+      throw const ApiException('Please log in to remove a listing.', 401);
+    }
     final session = _session;
-    if (_remoteEnabled && token != null && !id.startsWith('owner-local-')) {
+    if (!id.startsWith('owner-local-')) {
       await _api.delete(token, id);
     }
     if (session == _session) remove(id);
   }
 
   Future<void> toggleAvailabilityRemote(String id, String? token) async {
+    if (!_remoteEnabled || token == null) {
+      throw const ApiException('Please log in to update a listing.', 401);
+    }
     final session = _session;
     final item = _items.firstWhere((value) => value.id == id);
     final previous = item.availability;
@@ -163,7 +164,7 @@ class OwnerListingsStore extends ChangeNotifier {
         ? AvailabilityStatus.available
         : AvailabilityStatus.unavailable;
     notifyListeners();
-    if (_remoteEnabled && token != null && !id.startsWith('owner-local-')) {
+    if (!id.startsWith('owner-local-')) {
       try {
         final saved = await _api.update(token, item, item.storagePaths);
         if (session == _session) update(saved);
@@ -175,6 +176,16 @@ class OwnerListingsStore extends ChangeNotifier {
         rethrow;
       }
     }
+  }
+
+  /// Invalidate pending work while preserving this account's cached listings.
+  void invalidateMode() {
+    _session++;
+    _ownerLoad++;
+    _publicLoad++;
+    isLoading = false;
+    error = null;
+    notifyListeners();
   }
 
   void resetSession() {

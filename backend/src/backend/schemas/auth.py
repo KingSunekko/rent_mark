@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class PublicRole(StrEnum):
@@ -14,7 +14,12 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     name: str = Field(min_length=2, max_length=100)
     community: str = Field(min_length=2, max_length=120)
-    role: PublicRole
+    role: PublicRole = PublicRole.renter
+
+    @field_validator("name", "community", mode="before")
+    @classmethod
+    def strip_profile_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
 
 
 class LoginRequest(BaseModel):
@@ -27,11 +32,11 @@ class RefreshRequest(BaseModel):
 
 
 class UpdateProfileRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str | None = Field(default=None, min_length=2, max_length=100)
     community: str | None = Field(default=None, min_length=2, max_length=120)
     phone: str | None = Field(default=None, max_length=30)
     bio: str | None = Field(default=None, max_length=500)
-    avatar_url: str | None = Field(default=None, max_length=2048)
 
 
 class UserProfile(BaseModel):

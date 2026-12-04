@@ -8,7 +8,7 @@ create or replace function public.transition_rental_request(
   p_actor_id uuid,
   p_request_id uuid,
   p_status text,
-  p_rejection_reason text default  need this money. Just shut up right now. I'm trying to pass. I'm trying to pass. Man, strap him in his safety belt, man.
+  p_rejection_reason text default ''
 ) returns setof public.rental_requests
 language plpgsql security definer set search_path = '' as $$
 declare

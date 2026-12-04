@@ -97,6 +97,7 @@ class NotificationsState extends ChangeNotifier {
   }
 
   Future<void> markRead(AppNotification notification) async {
+    final version = _sessionVersion;
     if (notification.isRead) return;
     notification.isRead = true;
     notifyListeners();
@@ -104,6 +105,7 @@ class NotificationsState extends ChangeNotifier {
       try {
         await _api.update(_accessToken!, notification.id, isRead: true);
       } catch (_) {
+        if (version != _sessionVersion) return;
         notification.isRead = false;
         error = 'Notification could not be updated.';
         notifyListeners();
@@ -112,6 +114,7 @@ class NotificationsState extends ChangeNotifier {
   }
 
   Future<void> markAllRead(UserRole role) async {
+    final version = _sessionVersion;
     final changed = forRole(role).where((item) => !item.isRead).toList();
     for (final notification in _notifications) {
       if (notification.audience == role) notification.isRead = true;
@@ -125,6 +128,7 @@ class NotificationsState extends ChangeNotifier {
       try {
         await _api.updateReadBatch(_accessToken!, remoteIds, true);
       } catch (_) {
+        if (version != _sessionVersion) return;
         for (final item in changed) {
           item.isRead = false;
         }
@@ -135,6 +139,7 @@ class NotificationsState extends ChangeNotifier {
   }
 
   Future<void> markUnread(Iterable<AppNotification> notifications) async {
+    final version = _sessionVersion;
     final changed = notifications.toList();
     for (final notification in changed) {
       notification.isRead = false;
@@ -148,6 +153,7 @@ class NotificationsState extends ChangeNotifier {
       try {
         await _api.updateReadBatch(_accessToken!, remoteIds, false);
       } catch (_) {
+        if (version != _sessionVersion) return;
         for (final item in changed) {
           item.isRead = true;
         }
@@ -158,12 +164,14 @@ class NotificationsState extends ChangeNotifier {
   }
 
   Future<void> remove(AppNotification notification) async {
+    final version = _sessionVersion;
     _notifications.remove(notification);
     notifyListeners();
     if (notification.isRemote && _accessToken != null) {
       try {
         await _api.update(_accessToken!, notification.id, isDeleted: true);
       } catch (_) {
+        if (version != _sessionVersion) return;
         _notifications.add(notification);
         error = 'Notification could not be dismissed.';
         notifyListeners();
@@ -172,6 +180,7 @@ class NotificationsState extends ChangeNotifier {
   }
 
   Future<void> restore(AppNotification notification) async {
+    final version = _sessionVersion;
     if (_notifications.contains(notification)) return;
     _notifications.add(notification);
     notifyListeners();
@@ -179,6 +188,7 @@ class NotificationsState extends ChangeNotifier {
       try {
         await _api.update(_accessToken!, notification.id, isDeleted: false);
       } catch (_) {
+        if (version != _sessionVersion) return;
         _notifications.remove(notification);
         error = 'Notification could not be restored.';
         notifyListeners();

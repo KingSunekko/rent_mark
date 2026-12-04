@@ -22,6 +22,7 @@ class CompactItemCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: AppColors.border),
           boxShadow: AppShadows.card,
         ),
         child: Row(
@@ -66,7 +67,7 @@ class CompactItemCard extends StatelessWidget {
                       const Icon(
                         Icons.star_rounded,
                         size: 13,
-                        color: Color(0xFFF5A623),
+                        color: AppColors.warning,
                       ),
                       const SizedBox(width: 2),
                       Text(

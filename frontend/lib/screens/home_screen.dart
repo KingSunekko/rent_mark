@@ -9,6 +9,7 @@ import '../models/rental_item.dart';
 import '../state/auth_state.dart';
 import '../state/favorites_state.dart';
 import '../state/rental_requests_state.dart';
+import '../state/reviews_state.dart';
 import '../models/rental_request.dart';
 import '../models/location_matching.dart';
 import '../widgets/item_discovery_header.dart';
@@ -90,6 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final reviews = context.watch<ReviewsState>();
     final currentUser = context.watch<AuthState>().currentUser;
     final currentProfileImageBytes =
         currentUser?.profileImageBytes ?? widget.profileImageBytes;
@@ -97,7 +99,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final currentCommunity = currentUser?.community ?? widget.community;
     final catalog = _ownerListings.discoveryItems
         .where((item) => item.availability != AvailabilityStatus.unavailable)
-        .map((item) => item.toRentalItem())
+        .map(
+          (item) => item.toRentalItem(rating: reviews.averageForItem(item.id)),
+        )
         .toList();
     final nearbyCatalog = catalog
         .where(
@@ -117,8 +121,22 @@ class _HomeScreenState extends State<HomeScreen> {
     final popular = List<RentalItem>.of(catalog)
       ..sort((a, b) => b.rating.compareTo(a.rating));
     final favoritesState = context.watch<FavoritesState>();
-    final recentlyViewed = favoritesState.recentlyViewed.take(5).toList();
-    final saved = favoritesState.items.take(5).toList();
+    final recentlyViewed = favoritesState.recentlyViewed
+        .take(5)
+        .map(
+          (item) =>
+              catalog.where((current) => current.id == item.id).firstOrNull ??
+              item,
+        )
+        .toList();
+    final saved = favoritesState.items
+        .take(5)
+        .map(
+          (item) =>
+              catalog.where((current) => current.id == item.id).firstOrNull ??
+              item,
+        )
+        .toList();
     final renterRequests = context
         .watch<RentalRequestsState>()
         .requests
@@ -138,220 +156,258 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     final activeRequest = activeRental;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          color: AppColors.primary,
-          onRefresh: () async {
-            setState(() => _isLoading = true);
-            await _ownerListings.loadPublic(
-              context.read<AuthState>().accessToken,
-            );
-            await Future.delayed(const Duration(milliseconds: 700));
-            if (mounted) setState(() => _isLoading = false);
-          },
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.sm,
-              AppSpacing.lg,
-              AppSpacing.xl,
+    final textTheme = Theme.of(context).textTheme;
+    return Theme(
+      data: Theme.of(context).copyWith(
+        textTheme: textTheme.copyWith(
+          bodyLarge: textTheme.bodyLarge?.copyWith(fontSize: 16, height: 1.5),
+          bodyMedium: textTheme.bodyMedium?.copyWith(fontSize: 16, height: 1.5),
+          labelMedium: textTheme.labelMedium?.copyWith(
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ),
+      child: Builder(
+        builder: (context) => Scaffold(
+          backgroundColor: AppColors.background,
+          body: SafeArea(
+            bottom: false,
+            child: RefreshIndicator(
+              color: AppColors.primary,
+              onRefresh: () async {
+                setState(() => _isLoading = true);
+                await _ownerListings.loadPublic(
+                  context.read<AuthState>().accessToken,
+                );
+                await Future.delayed(const Duration(milliseconds: 700));
+                if (mounted) setState(() => _isLoading = false);
+              },
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  MediaQuery.sizeOf(context).width > 960
+                      ? (MediaQuery.sizeOf(context).width - 912) / 2
+                      : AppSpacing.lg,
+                  AppSpacing.lg,
+                  MediaQuery.sizeOf(context).width > 960
+                      ? (MediaQuery.sizeOf(context).width - 912) / 2
+                      : AppSpacing.lg,
+                  AppSpacing.xl,
+                ),
+                children: [
+                  ItemDiscoveryHeader(
+                    community: currentCommunity,
+                    userName: currentUserName,
+                    profileImageBytes: currentProfileImageBytes,
+                    avatarUrl: currentUser?.avatarUrl,
+                    onNotificationTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            const NotificationsScreen(role: UserRole.renter),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  RentMarkSearchBar(readOnly: true, onTap: _openSearch),
+                  if (activeRequest != null) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    _ActiveRentalBanner(
+                      request: activeRequest,
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              ItemDetailsScreen(item: activeRequest.item),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+
+                  // Categories
+                  Text(
+                    'Categories',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: AppSpacing.sm + 2),
+                  SizedBox(
+                    height: 32 + 20 * MediaQuery.textScalerOf(context).scale(1),
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: ItemCategory.values.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, i) {
+                        final category = ItemCategory.values[i];
+                        return CategoryChip(
+                          category: category,
+                          selected: _selectedCategory == category,
+                          onTap: () =>
+                              setState(() => _selectedCategory = category),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+
+                  // Items Near You
+                  SectionHeader(
+                    title: 'Recommended Near You',
+                    subtitle: 'Available items from your community',
+                    actionLabel: 'See All',
+                    onAction: _openSearch,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  SizedBox(
+                    height:
+                        332 +
+                        140 * (MediaQuery.textScalerOf(context).scale(1) - 1),
+                    child: _isLoading
+                        ? ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: 3,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 14),
+                            itemBuilder: (_, _) => const SkeletonLargeCard(),
+                          )
+                        : _ownerListings.error != null && catalog.isEmpty
+                        ? _InlineCategoryEmptyState(
+                            message: 'Recommended items could not be loaded.',
+                            actionLabel: 'RETRY',
+                            onAction: _retryRecommendations,
+                          )
+                        : nearYou.isEmpty
+                        ? _InlineCategoryEmptyState(
+                            message: _selectedCategory == ItemCategory.all
+                                ? 'No available items match your area yet.'
+                                : 'No nearby items match this category.',
+                            actionLabel: _selectedCategory == ItemCategory.all
+                                ? 'VIEW ALL ITEMS'
+                                : 'CLEAR CATEGORY',
+                            onAction: _selectedCategory == ItemCategory.all
+                                ? _openSearch
+                                : _resetCategory,
+                          )
+                        : ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: nearYou.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 14),
+                            itemBuilder: (context, i) => ItemCard(
+                              item: nearYou[i],
+                              onTap: () => _openItem(nearYou[i]),
+                            ),
+                          ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+
+                  if (recentlyViewed.isNotEmpty) ...[
+                    SectionHeader(
+                      title: 'Recently Viewed',
+                      actionLabel: 'Clear',
+                      onAction: favoritesState.clearRecentlyViewed,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    ...recentlyViewed.map(
+                      (item) => Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: CompactItemCard(
+                          item: item,
+                          onTap: () => _openItem(item),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
+
+                  if (saved.isNotEmpty) ...[
+                    const SectionHeader(title: 'Saved Items'),
+                    const SizedBox(height: AppSpacing.md),
+                    SizedBox(
+                      height:
+                          200 +
+                          80 * (MediaQuery.textScalerOf(context).scale(1) - 1),
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: saved.length,
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(width: AppSpacing.sm),
+                        itemBuilder: (_, index) => FeaturedItemCard(
+                          item: saved[index],
+                          onTap: () => _openItem(saved[index]),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                  ],
+
+                  // Featured Items
+                  SectionHeader(title: 'Featured Items'),
+                  const SizedBox(height: AppSpacing.md),
+                  SizedBox(
+                    height:
+                        200 +
+                        80 * (MediaQuery.textScalerOf(context).scale(1) - 1),
+                    child: _isLoading
+                        ? ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: 3,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 12),
+                            itemBuilder: (_, _) => SkeletonBox(
+                              width: 148,
+                              height:
+                                  200 +
+                                  80 *
+                                      (MediaQuery.textScalerOf(context)
+                                              .scale(1) -
+                                          1),
+                              radius: AppRadius.md,
+                            ),
+                          )
+                        : ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: featured.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 12),
+                            itemBuilder: (context, i) => FeaturedItemCard(
+                              item: featured[i],
+                              onTap: () => _openItem(featured[i]),
+                            ),
+                          ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+
+                  // Popular / More Items
+                  SectionHeader(title: 'More Items'),
+                  const SizedBox(height: AppSpacing.md),
+                  if (_isLoading)
+                    Column(
+                      children: List.generate(
+                        3,
+                        (_) => const Padding(
+                          padding: EdgeInsets.only(bottom: AppSpacing.sm + 2),
+                          child: SkeletonCompactCard(),
+                        ),
+                      ),
+                    )
+                  else
+                    Column(
+                      children: popular
+                          .map(
+                            (item) => Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.sm + 2,
+                              ),
+                              child: CompactItemCard(
+                                item: item,
+                                onTap: () => _openItem(item),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                ],
+              ),
             ),
-            children: [
-              ItemDiscoveryHeader(
-                community: currentCommunity,
-                userName: currentUserName,
-                profileImageBytes: currentProfileImageBytes,
-                onNotificationTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        const NotificationsScreen(role: UserRole.renter),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              RentMarkSearchBar(readOnly: true, onTap: _openSearch),
-              if (activeRequest != null) ...[
-                const SizedBox(height: AppSpacing.md),
-                _ActiveRentalBanner(
-                  request: activeRequest,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          ItemDetailsScreen(item: activeRequest.item),
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-
-              // Categories
-              Text('Categories', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: AppSpacing.sm + 2),
-              SizedBox(
-                height: 40,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: ItemCategory.values.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (context, i) {
-                    final category = ItemCategory.values[i];
-                    return CategoryChip(
-                      category: category,
-                      selected: _selectedCategory == category,
-                      onTap: () => setState(() => _selectedCategory = category),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-
-              // Items Near You
-              SectionHeader(
-                title: 'Recommended Near You',
-                subtitle: 'Available items from your community',
-                actionLabel: 'See All',
-                onAction: _openSearch,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              SizedBox(
-                height: 302,
-                child: _isLoading
-                    ? ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: 3,
-                        separatorBuilder: (_, _) => const SizedBox(width: 14),
-                        itemBuilder: (_, _) => const SkeletonLargeCard(),
-                      )
-                    : _ownerListings.error != null && catalog.isEmpty
-                    ? _InlineCategoryEmptyState(
-                        message: 'Recommended items could not be loaded.',
-                        actionLabel: 'RETRY',
-                        onAction: _retryRecommendations,
-                      )
-                    : nearYou.isEmpty
-                    ? _InlineCategoryEmptyState(
-                        message: _selectedCategory == ItemCategory.all
-                            ? 'No available items match your area yet.'
-                            : 'No nearby items match this category.',
-                        actionLabel: _selectedCategory == ItemCategory.all
-                            ? 'VIEW ALL ITEMS'
-                            : 'CLEAR CATEGORY',
-                        onAction: _selectedCategory == ItemCategory.all
-                            ? _openSearch
-                            : _resetCategory,
-                      )
-                    : ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: nearYou.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 14),
-                        itemBuilder: (context, i) => ItemCard(
-                          item: nearYou[i],
-                          onTap: () => _openItem(nearYou[i]),
-                        ),
-                      ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-
-              if (recentlyViewed.isNotEmpty) ...[
-                SectionHeader(
-                  title: 'Recently Viewed',
-                  actionLabel: 'Clear',
-                  onAction: favoritesState.clearRecentlyViewed,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                ...recentlyViewed.map(
-                  (item) => Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: CompactItemCard(
-                      item: item,
-                      onTap: () => _openItem(item),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-              ],
-
-              if (saved.isNotEmpty) ...[
-                const SectionHeader(title: 'Saved Items'),
-                const SizedBox(height: AppSpacing.md),
-                SizedBox(
-                  height: 182,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: saved.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(width: AppSpacing.sm),
-                    itemBuilder: (_, index) => FeaturedItemCard(
-                      item: saved[index],
-                      onTap: () => _openItem(saved[index]),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xl),
-              ],
-
-              // Featured Items
-              SectionHeader(title: 'Featured Items'),
-              const SizedBox(height: AppSpacing.md),
-              SizedBox(
-                height: 182,
-                child: _isLoading
-                    ? ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: 3,
-                        separatorBuilder: (_, _) => const SizedBox(width: 12),
-                        itemBuilder: (_, _) => const SkeletonBox(
-                          width: 148,
-                          height: 182,
-                          radius: AppRadius.md,
-                        ),
-                      )
-                    : ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: featured.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 12),
-                        itemBuilder: (context, i) => FeaturedItemCard(
-                          item: featured[i],
-                          onTap: () => _openItem(featured[i]),
-                        ),
-                      ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-
-              // Popular / More Items
-              SectionHeader(title: 'More Items'),
-              const SizedBox(height: AppSpacing.md),
-              if (_isLoading)
-                Column(
-                  children: List.generate(
-                    3,
-                    (_) => const Padding(
-                      padding: EdgeInsets.only(bottom: AppSpacing.sm + 2),
-                      child: SkeletonCompactCard(),
-                    ),
-                  ),
-                )
-              else
-                Column(
-                  children: popular
-                      .map(
-                        (item) => Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: AppSpacing.sm + 2,
-                          ),
-                          child: CompactItemCard(
-                            item: item,
-                            onTap: () => _openItem(item),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
-            ],
           ),
         ),
       ),

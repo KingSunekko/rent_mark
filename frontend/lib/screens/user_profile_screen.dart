@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import '../data/owner_listings_store.dart';
 import '../models/rental_request.dart';
 import '../models/user_role.dart';
+import '../navigation/destination_router.dart';
+import '../services/auth_api_service.dart';
 import '../state/auth_state.dart';
 import '../state/favorites_state.dart';
 import '../state/rental_requests_state.dart';
@@ -46,11 +48,38 @@ class UserProfileScreen extends StatelessWidget {
       );
       if (image == null) return;
       final bytes = await image.readAsBytes();
-      if (context.mounted) context.read<AuthState>().updateProfileImage(bytes);
-    } catch (_) {
+      if (!context.mounted) return;
+      await context.read<AuthState>().saveProfileImage(bytes);
+      if (context.mounted) await context.read<ReviewsState>().reload();
+    } catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Unable to select that photo.')),
+          SnackBar(
+            content: Text(
+              error is ApiException
+                  ? error.message
+                  : 'Unable to save that photo.',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _removePhoto(BuildContext context) async {
+    try {
+      await context.read<AuthState>().saveProfileImage(null);
+      if (context.mounted) await context.read<ReviewsState>().reload();
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is ApiException
+                  ? error.message
+                  : 'Unable to remove that photo.',
+            ),
+          ),
         );
       }
     }
@@ -69,6 +98,7 @@ class UserProfileScreen extends StatelessWidget {
         : community;
     final displayEmail = isCurrentUser ? user?.email ?? email : null;
     final photo = isCurrentUser ? user?.profileImageBytes : null;
+    final avatarUrl = isCurrentUser ? user?.avatarUrl : null;
     final phone = isCurrentUser ? user?.phone ?? '' : '';
     final bio = isCurrentUser ? user?.bio ?? '' : '';
 
@@ -119,7 +149,7 @@ class UserProfileScreen extends StatelessWidget {
         ? context.watch<FavoritesState>().items.length
         : 0;
     final fields = [
-      photo != null,
+      photo != null || (avatarUrl?.isNotEmpty ?? false),
       displayName.isNotEmpty,
       displayCommunity.isNotEmpty,
       phone.isNotEmpty,
@@ -148,11 +178,11 @@ class UserProfileScreen extends StatelessWidget {
               role: role,
               email: displayEmail,
               photo: photo,
+              avatarUrl: avatarUrl,
               verified: isCurrentUser && (user?.identityVerified ?? false),
               editable: isCurrentUser,
               pickPhoto: () => _pickPhoto(context),
-              removePhoto: () =>
-                  context.read<AuthState>().updateProfileImage(null),
+              removePhoto: () => _removePhoto(context),
               edit: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const EditProfileScreen()),
@@ -163,7 +193,8 @@ class UserProfileScreen extends StatelessWidget {
               _Completion(
                 value: completion,
                 missing: [
-                  if (photo == null) 'photo',
+                  if (photo == null && (avatarUrl == null || avatarUrl.isEmpty))
+                    'photo',
                   if (phone.isEmpty) 'phone number',
                   if (bio.isEmpty) 'bio',
                 ],
@@ -195,6 +226,27 @@ class UserProfileScreen extends StatelessWidget {
             ),
             if (isCurrentUser) ...[
               const _Title('Quick Access'),
+              if (user != null && user.role != UserRole.admin)
+                _Menu(
+                  icon: Icons.swap_horiz_rounded,
+                  title: role == UserRole.owner
+                      ? 'Switch to Renter mode'
+                      : 'Switch to Owner mode',
+                  subtitle: 'Use the same account for renting and listing.',
+                  tap: () {
+                    final auth = context.read<AuthState>();
+                    final mode = role == UserRole.owner
+                        ? UserRole.renter
+                        : UserRole.owner;
+                    auth.switchMode(mode);
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute(
+                        builder: (_) => destinationForRole(user, mode: mode),
+                      ),
+                      (route) => false,
+                    );
+                  },
+                ),
               _Menu(
                 icon: role == UserRole.owner
                     ? Icons.inventory_2_outlined
@@ -352,6 +404,7 @@ class _Header extends StatelessWidget {
   final UserRole role;
   final String? email;
   final Uint8List? photo;
+  final String? avatarUrl;
   final bool verified;
   final bool editable;
   final VoidCallback pickPhoto;
@@ -363,6 +416,7 @@ class _Header extends StatelessWidget {
     required this.role,
     required this.email,
     required this.photo,
+    required this.avatarUrl,
     required this.verified,
     required this.editable,
     required this.pickPhoto,
@@ -377,8 +431,12 @@ class _Header extends StatelessWidget {
         CircleAvatar(
           radius: 46,
           backgroundColor: AppColors.primary,
-          backgroundImage: photo == null ? null : MemoryImage(photo!),
-          child: photo == null
+          backgroundImage: photo != null
+              ? MemoryImage(photo!)
+              : (avatarUrl != null && avatarUrl!.isNotEmpty
+                    ? NetworkImage(avatarUrl!)
+                    : null),
+          child: photo == null && (avatarUrl == null || avatarUrl!.isEmpty)
               ? Text(
                   name.isEmpty ? '?' : name[0].toUpperCase(),
                   style: const TextStyle(
@@ -396,9 +454,13 @@ class _Header extends StatelessWidget {
               TextButton.icon(
                 onPressed: pickPhoto,
                 icon: const Icon(Icons.add_a_photo_outlined, size: 17),
-                label: Text(photo == null ? 'ADD PHOTO' : 'CHANGE PHOTO'),
+                label: Text(
+                  photo == null && (avatarUrl == null || avatarUrl!.isEmpty)
+                      ? 'ADD PHOTO'
+                      : 'CHANGE PHOTO',
+                ),
               ),
-              if (photo != null)
+              if (photo != null || (avatarUrl != null && avatarUrl!.isNotEmpty))
                 TextButton(onPressed: removePhoto, child: const Text('REMOVE')),
             ],
           )
@@ -587,15 +649,20 @@ class _Menu extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(bottom: AppSpacing.sm),
     decoration: _boxDecoration,
-    child: ListTile(
-      onTap: tap,
-      leading: CircleAvatar(
-        backgroundColor: AppColors.primarySofter,
-        child: Icon(icon, color: AppColors.primary),
+    child: Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        onTap: tap,
+        leading: CircleAvatar(
+          backgroundColor: AppColors.primarySofter,
+          child: Icon(icon, color: AppColors.primary),
+        ),
+        title: Text(title),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_right_rounded),
       ),
-      title: Text(title),
-      subtitle: Text(subtitle),
-      trailing: const Icon(Icons.chevron_right_rounded),
     ),
   );
 }

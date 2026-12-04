@@ -4,12 +4,13 @@ import 'package:provider/provider.dart';
 import '../theme/app_theme.dart';
 import '../models/user_role.dart';
 import '../state/auth_state.dart';
-import '../widgets/screen_header.dart';
 import '../widgets/custom_text_field.dart';
 import '../widgets/password_field.dart';
 import '../widgets/primary_button.dart';
+import '../services/auth_api_service.dart';
 import 'forgot_password_screen.dart';
 import 'register_screen.dart';
+import 'role_selection_screen.dart';
 import '../navigation/destination_router.dart';
 
 /// The ONE shared Login screen for all three roles — Renter, Owner, and
@@ -59,7 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
-    if (!_validate()) return;
+    if (_isSubmitting || !_validate()) return;
 
     setState(() => _isSubmitting = true);
     final authState = context.read<AuthState>();
@@ -71,20 +72,32 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => destinationForRole(user)),
+        MaterialPageRoute(
+          builder: (_) => user.role == UserRole.admin
+              ? destinationForRole(user)
+              : const RoleSelectionScreen(),
+        ),
         (route) => false,
       );
     } catch (error) {
+      // Keep diagnostics useful without logging credentials or raw server bodies.
+      debugPrint(
+        'RentMark login failed: ${error.runtimeType}'
+        '${error is ApiException ? ' (HTTP ${error.statusCode ?? 'unknown'})' : ''}',
+      );
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _formError = error.toString();
+        _formError = error is ApiException
+            ? error.message
+            : 'We couldn\u2019t connect. Please try again.';
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -95,101 +108,154 @@ class _LoginScreenState extends State<LoginScreen> {
             AppSpacing.lg,
             AppSpacing.lg,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const ScreenHeader(
-                title: 'Welcome Back',
-                subtitle: 'Log in to continue using RentMark.',
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              CustomTextField(
-                label: 'Email',
-                hint: 'you@example.com',
-                icon: Icons.mail_outline_rounded,
-                controller: _emailController,
-                errorText: _emailError,
-                keyboardType: TextInputType.emailAddress,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              PasswordField(
-                label: 'Password',
-                controller: _passwordController,
-                errorText: _passwordError,
-                textInputAction: TextInputAction.done,
-              ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const ForgotPasswordScreen(),
-                    ),
-                  ),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    foregroundColor: AppColors.primary,
-                  ),
-                  child: const Text(
-                    'Forgot Password?',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13.5,
-                    ),
-                  ),
-                ),
-              ),
-              if (_formError != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.errorSoft,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                  ),
-                  child: Text(
-                    _formError!,
-                    style: const TextStyle(
-                      color: AppColors.error,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              PrimaryButton(
-                label: 'LOG IN',
-                isLoading: _isSubmitting,
-                onPressed: _submit,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Center(
-                child: Wrap(
-                  alignment: WrapAlignment.center,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: reducedMotion ? 1 : 0, end: 1),
+                duration: reducedMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                builder: (context, opacity, child) =>
+                    Opacity(opacity: opacity, child: child),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      "Don't have an account? ",
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    GestureDetector(
-                      onTap: () => Navigator.of(context).pushReplacement(
-                        MaterialPageRoute(
-                          builder: (_) => const RegisterScreen(),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: IconButton(
+                        tooltip: 'Back',
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.surface,
                         ),
                       ),
-                      child: const Text(
-                        'Create Account',
-                        style: TextStyle(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      'Welcome back',
+                      style: Theme.of(context).textTheme.headlineMedium
+                          ?.copyWith(fontSize: 24),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    const Text(
+                      'Log in to continue using RentMark.',
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.5,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    AutofillGroup(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          CustomTextField(
+                            label: 'Email',
+                            hint: 'you@example.com',
+                            icon: Icons.mail_outline_rounded,
+                            controller: _emailController,
+                            errorText: _emailError,
+                            keyboardType: TextInputType.emailAddress,
+                            autofillHints: const [
+                              AutofillHints.username,
+                              AutofillHints.email,
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          PasswordField(
+                            label: 'Password',
+                            controller: _passwordController,
+                            errorText: _passwordError,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) => _submit(),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: _isSubmitting
+                                  ? null
+                                  : () => Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            const ForgotPasswordScreen(),
+                                      ),
+                                    ),
+                              child: const Text(
+                                'Forgot Password?',
+                                style: TextStyle(fontSize: 14),
+                              ),
+                            ),
+                          ),
+                          if (_formError != null) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            Semantics(
+                              liveRegion: true,
+                              child: Container(
+                                padding: const EdgeInsets.all(AppSpacing.md),
+                                decoration: BoxDecoration(
+                                  color: AppColors.errorSoft,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.sm,
+                                  ),
+                                ),
+                                child: Text(
+                                  _formError!,
+                                  style: TextStyle(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onErrorContainer,
+                                    fontSize: 14,
+                                    height: 1.5,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: AppSpacing.md),
+                          PrimaryButton(
+                            label: 'Log in',
+                            isLoading: _isSubmitting,
+                            onPressed: _submit,
+                            borderRadius: AppRadius.md,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    const Text(
+                      "Don't have an account?",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 16,
+                        height: 1.5,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    Center(
+                      child: TextButton(
+                        onPressed: _isSubmitting
+                            ? null
+                            : () => Navigator.of(context).pushReplacement(
+                                MaterialPageRoute(
+                                  builder: (_) => const RegisterScreen(),
+                                ),
+                              ),
+                        child: const Text(
+                          'Create Account',
+                          style: TextStyle(fontSize: 16),
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),

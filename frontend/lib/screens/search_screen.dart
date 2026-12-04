@@ -11,6 +11,7 @@ import '../widgets/filter_bottom_sheet.dart';
 import '../screens/item_details_screen.dart';
 import '../state/favorites_state.dart';
 import '../state/auth_state.dart';
+import '../state/reviews_state.dart';
 import '../data/owner_listings_store.dart';
 import '../widgets/item_image.dart';
 
@@ -62,9 +63,11 @@ class _SearchScreenState extends State<SearchScreen> {
   bool get _hasQuery => _query.trim().isNotEmpty;
   bool get _hasActiveSearch => _hasQuery || _category != ItemCategory.all;
 
-  List<RentalItem> get _results {
+  List<RentalItem> _results(ReviewsState reviews) {
     final backendItems = _ownerListings.discoveryItems
-        .map((item) => item.toRentalItem())
+        .map(
+          (item) => item.toRentalItem(rating: reviews.averageForItem(item.id)),
+        )
         .where((item) {
           final query = _query.trim().toLowerCase();
           final categoryMatches =
@@ -130,14 +133,27 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _openItem(RentalItem item) {
+    _rememberSearch(_query);
     context.read<FavoritesState>().recordViewed(item);
     Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => ItemDetailsScreen(item: item)));
   }
 
+  void _rememberSearch(String value) {
+    final term = value.trim();
+    if (term.isEmpty) return;
+    setState(() {
+      _recentSearches.removeWhere(
+        (existing) => existing.toLowerCase() == term.toLowerCase(),
+      );
+      _recentSearches.insert(0, term);
+      if (_recentSearches.length > 10) _recentSearches.removeLast();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final results = _results;
+    final results = _results(context.watch<ReviewsState>());
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -178,6 +194,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       focusNode: _focusNode,
                       autofocus: true,
                       onChanged: (v) => setState(() => _query = v),
+                      onSubmitted: _rememberSearch,
                       onFilterTap: _openFilters,
                     ),
                   ),

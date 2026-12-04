@@ -98,7 +98,7 @@ class OwnerListing {
 
   IconData get icon => category.icon;
 
-  RentalItem toRentalItem() => RentalItem(
+  RentalItem toRentalItem({double rating = 0}) => RentalItem(
     id: id,
     name: name,
     icon: icon,
@@ -107,7 +107,7 @@ class OwnerListing {
     category: category,
     pricePerDay: pricePerDay,
     discountPercent: discountPercent,
-    rating: 0,
+    rating: rating,
     availability: moderationStatus == ListingModerationStatus.active
         ? availability
         : AvailabilityStatus.unavailable,

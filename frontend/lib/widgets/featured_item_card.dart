@@ -22,6 +22,7 @@ class FeaturedItemCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: AppColors.border),
           boxShadow: AppShadows.card,
         ),
         clipBehavior: Clip.antiAlias,
@@ -69,7 +70,7 @@ class FeaturedItemCard extends StatelessWidget {
                       const Icon(
                         Icons.star_rounded,
                         size: 12,
-                        color: Color(0xFFF5A623),
+                        color: AppColors.warning,
                       ),
                       const SizedBox(width: 1),
                       Text(

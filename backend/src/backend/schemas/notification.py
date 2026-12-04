@@ -9,6 +9,8 @@ class NotificationResponse(BaseModel):
     id: UUID
     user_id: UUID
     kind: Literal["request", "status", "return_update", "review", "system"]
+    # Null means account-wide and visible in both public modes.
+    audience: Literal["renter", "owner"] | None = None
     title: str
     message: str
     related_request_id: UUID | None = None

@@ -40,13 +40,16 @@ class RentMarkLogo extends StatelessWidget {
         ),
         if (showWordmark) ...[
           SizedBox(width: size * 0.28),
-          Text(
-            'RentMark',
-            style: TextStyle(
-              fontSize: size * 0.42,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-              color: wordmarkColor ?? AppColors.textPrimary,
+          Flexible(
+            child: Text(
+              'RentMark',
+              maxLines: 2,
+              style: TextStyle(
+                fontSize: size * 0.42,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+                color: wordmarkColor ?? AppColors.textPrimary,
+              ),
             ),
           ),
         ],

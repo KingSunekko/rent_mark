@@ -54,6 +54,18 @@ def test_items_require_authentication() -> None:
     assert response.status_code == 401
 
 
+@pytest.mark.parametrize("field", ["name", "description"])
+def test_blank_item_text_is_rejected_before_database_write(field, monkeypatch):
+    app.dependency_overrides[get_current_user] = lambda: _user()
+    service = MagicMock()
+    monkeypatch.setattr(item_routes, "get_supabase_client", lambda: service)
+    payload = {"name": "Camera", "description": "A camera for events",
+               "category": "electronics", "condition": "Good", "price_per_day": 100,
+               field: " " * 20}
+    assert client.post("/api/v1/owner/items", json=payload).status_code == 422
+    service.table.assert_not_called()
+
+
 def test_item_discovery_uses_joined_owner_and_pagination(monkeypatch) -> None:
     app.dependency_overrides[get_current_user] = lambda: _user("renter")
     table = MagicMock()
@@ -73,8 +85,8 @@ def test_item_discovery_uses_joined_owner_and_pagination(monkeypatch) -> None:
     )
 
 
-def test_renter_cannot_create_an_item() -> None:
-    app.dependency_overrides[get_current_user] = lambda: _user("renter")
+def test_admin_cannot_create_an_item() -> None:
+    app.dependency_overrides[get_current_user] = lambda: _user("admin")
     response = client.post(
         "/api/v1/owner/items",
         json={
@@ -282,7 +294,7 @@ def test_cleanup_only_deletes_unreferenced_images(monkeypatch) -> None:
 
 
 @pytest.mark.parametrize("role,paths,expected", [
-    ("renter", ["other/file.jpg"], 403),
+    ("renter", ["other/file.jpg"], 422),
     ("owner", ["other/file.jpg"], 422),
     ("owner", [f"{_user().id}/../file.jpg"], 422),
     ("owner", [], 422),
@@ -338,8 +350,8 @@ def test_owner_can_save_and_disable_discount(monkeypatch, discount) -> None:
     assert table.update.call_args.args[0]["discount_percent"] == discount
 
 
-def test_renter_cannot_change_discount() -> None:
-    app.dependency_overrides[get_current_user] = lambda: _user("renter")
+def test_admin_cannot_change_discount() -> None:
+    app.dependency_overrides[get_current_user] = lambda: _user("admin")
     response = client.patch(f"/api/v1/owner/items/{_item_row()['id']}", json={"discount_percent": 20})
     assert response.status_code == 403
 
@@ -375,3 +387,31 @@ def test_public_location_length_validation(field, limit) -> None:
     app.dependency_overrides[get_current_user] = lambda: _user()
     response = client.patch(f"/api/v1/owner/items/{_item_row()['id']}", json={field: "x" * (limit + 1)})
     assert response.status_code == 422
+
+@pytest.mark.parametrize("role", ["renter", "owner"])
+def test_public_account_has_listing_capability(role):
+    item_routes._require_owner(_user(role))
+
+@pytest.mark.parametrize("role", ["renter", "owner"])
+def test_public_account_can_create_own_listing(monkeypatch, role):
+    app.dependency_overrides[get_current_user] = lambda: _user(role)
+    service = MagicMock()
+    service.table.return_value.insert.return_value.execute.return_value.data = [_item_row()]
+    monkeypatch.setattr(item_routes, "get_supabase_client", lambda: service)
+    response = client.post("/api/v1/owner/items", json={
+        "name": "Camera", "description": "Camera for events.", "category": "electronics",
+        "condition": "Good", "price_per_day": 99,
+    })
+    assert response.status_code == 201
+    assert service.table.return_value.insert.call_args.args[0]["owner_id"] == _user(role).id
+
+@pytest.mark.parametrize("role", ["renter", "owner"])
+def test_public_account_cannot_edit_someone_elses_listing(monkeypatch, role):
+    app.dependency_overrides[get_current_user] = lambda: _user(role)
+    service = MagicMock()
+    query = service.table.return_value.select.return_value.eq.return_value.eq.return_value
+    query.maybe_single.return_value.execute.return_value.data = None
+    monkeypatch.setattr(item_routes, "get_supabase_client", lambda: service)
+    assert client.patch(f"/api/v1/owner/items/{_item_row()['id']}", json={"discount_percent": 20}).status_code == 404
+    service.table.return_value.select.return_value.eq.return_value.eq.assert_called_with("owner_id", _user(role).id)
+    service.table.return_value.update.assert_not_called()

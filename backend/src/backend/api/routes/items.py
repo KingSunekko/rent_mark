@@ -26,7 +26,7 @@ _IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"
 
 
 def _require_owner(user: CurrentUser) -> None:
-    if user.role != "owner":
+    if user.role not in {"renter", "owner"}:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Owner access required")
 
 
